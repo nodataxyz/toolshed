@@ -43,11 +43,17 @@ list_models() {
   echo "$matches"
 }
 
+# Minutes a provider may take before its reply starts. opencode's default, 5, is too
+# short for a reasoning model on a long review: it thinks before sending a byte.
+readonly HEADER_TIMEOUT_MINUTES=20
+
 ask() {
-  local model=$1 session=${2:-}
+  local model=$1 session=${2:-} config
   local args=(run --standalone --agent "$AGENT" --archived --format json -m "$model")
   [[ -n $session ]] && args+=(-s "$session")
-  OPENCODE_CONFIG_CONTENT=$AGENT_CONFIG opencode "${args[@]}" | jq -rs '
+  config=$(jq -c --arg provider "${model%%/*}" --argjson ms $((HEADER_TIMEOUT_MINUTES * 60000)) \
+    '. + {provider: {($provider): {options: {headerTimeout: $ms}}}}' <<<"$AGENT_CONFIG")
+  OPENCODE_CONFIG_CONTENT=$config opencode "${args[@]}" | jq -rs '
     (map(select(.type == "error"))[0] // empty | "opencode.sh: \(.error.message)\n" | halt_error(1)),
     (map(select(.type == "text").part.text) | join("\n")
       | if . == "" then "opencode.sh: no reply\n" | halt_error(1) end),
