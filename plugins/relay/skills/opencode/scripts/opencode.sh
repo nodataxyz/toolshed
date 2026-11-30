@@ -52,7 +52,7 @@ ask() {
   local args=(run --standalone --agent "$AGENT" --archived --format json -m "$model")
   [[ -n $session ]] && args+=(-s "$session")
   config=$(jq -c --arg provider "${model%%/*}" --argjson ms $((HEADER_TIMEOUT_MINUTES * 60000)) \
-    '. + {provider: {($provider): {options: {headerTimeout: $ms}}}}' <<<"$AGENT_CONFIG")
+    '. * {provider: {($provider): {options: {headerTimeout: $ms}}}}' <<<"$AGENT_CONFIG")
   OPENCODE_CONFIG_CONTENT=$config opencode "${args[@]}" | jq -rs '
     (map(select(.type == "error"))[0] // empty | "opencode.sh: \(.error.message)\n" | halt_error(1)),
     (map(select(.type == "text").part.text) | join("\n")
