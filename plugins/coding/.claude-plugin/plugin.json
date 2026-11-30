@@ -1,7 +1,7 @@
 {
   "name": "coding",
   "description": "Language and coding conventions: python, golang.",
-  "author": { "name": "alxn0" },
+  "author": { "name": "nodataxyz" },
   "repository": "https://github.com/nodataxyz/toolshed",
   "license": "MIT"
 }

@@ -1,7 +1,7 @@
 {
   "name": "modes",
   "description": "Set how far Claude goes in a session: chat (discuss), wait (plan first), go (finish).",
-  "author": { "name": "alxn0" },
+  "author": { "name": "nodataxyz" },
   "repository": "https://github.com/nodataxyz/toolshed",
   "license": "MIT"
 }
