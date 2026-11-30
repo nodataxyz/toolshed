@@ -25,7 +25,7 @@ Add to `~/.claude/settings.json`, keeping only the plugins you want:
 ```json
 {
   "extraKnownMarketplaces": {
-    "toolshed": { "source": { "source": "github", "repo": "alxn0/toolshed" }, "autoUpdate": true }
+    "toolshed": { "source": { "source": "github", "repo": "nodataxyz/toolshed" }, "autoUpdate": true }
   },
   "enabledPlugins": {
     "relay@toolshed": true,
@@ -40,7 +40,7 @@ Add to `~/.claude/settings.json`, keeping only the plugins you want:
 Or from the CLI:
 
 ```bash
-claude plugin marketplace add alxn0/toolshed
+claude plugin marketplace add nodataxyz/toolshed
 claude plugin install relay@toolshed   # repeat per plugin
 ```
 
@@ -74,7 +74,7 @@ Register the local clone instead of GitHub; it is loaded in place, so edits appl
 after `/reload-plugins`:
 
 ```bash
-claude plugin marketplace add ~/GitHub/alxn0/toolshed
+claude plugin marketplace add ~/GitHub/nodataxyz/toolshed
 claude plugin install relay@toolshed
 ```
 

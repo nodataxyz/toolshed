@@ -1,7 +1,7 @@
 {
   "name": "toolshed",
   "description": "Shared Claude Code utilities: session relay, session modes, coding conventions, open items and notes, debriefs.",
-  "owner": { "name": "alxn0" },
+  "owner": { "name": "nodataxyz" },
   "plugins": [
     { "name": "relay", "source": "./plugins/relay" },
     { "name": "modes", "source": "./plugins/modes" },
