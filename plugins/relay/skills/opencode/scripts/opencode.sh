@@ -43,16 +43,19 @@ list_models() {
   echo "$matches"
 }
 
-# Minutes a provider may take before its reply starts. opencode's default, 5, is too
-# short for a reasoning model on a long review: it thinks before sending a byte.
-readonly HEADER_TIMEOUT_MINUTES=20
+# A reasoning model on a long review can think for half an hour before its first byte,
+# so there is no deadline for the reply to start (opencode's is 5 minutes): a provider
+# failure still comes back as an error at once. Streamed chunks may be 2 hours apart
+# (opencode's limit is 15 minutes, and takes no "none").
+readonly CHUNK_TIMEOUT_MINUTES=120
 
 ask() {
   local model=$1 session=${2:-} config
   local args=(run --standalone --agent "$AGENT" --archived --format json -m "$model")
   [[ -n $session ]] && args+=(-s "$session")
-  config=$(jq -c --arg provider "${model%%/*}" --argjson ms $((HEADER_TIMEOUT_MINUTES * 60000)) \
-    '. * {provider: {($provider): {options: {headerTimeout: $ms}}}}' <<<"$AGENT_CONFIG")
+  config=$(jq -c --arg provider "${model%%/*}" --argjson chunk_ms $((CHUNK_TIMEOUT_MINUTES * 60000)) \
+    '. * {provider: {($provider): {options: {headerTimeout: false, chunkTimeout: $chunk_ms}}}}' \
+    <<<"$AGENT_CONFIG")
   OPENCODE_CONFIG_CONTENT=$config opencode "${args[@]}" | jq -rs '
     (map(select(.type == "error"))[0] // empty | "opencode.sh: \(.error.message)\n" | halt_error(1)),
     (map(select(.type == "text").part.text) | join("\n")
