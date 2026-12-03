@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "description": "Move work between sessions, machines and models: handoff, inbox, whereami, spawn, opencode.",
+  "description": "Move work between sessions, machines and models: handoff, inbox, whereami, spawn, scratch, opencode.",
   "author": { "name": "nodataxyz" },
   "repository": "https://github.com/nodataxyz/toolshed",
   "license": "MIT"
