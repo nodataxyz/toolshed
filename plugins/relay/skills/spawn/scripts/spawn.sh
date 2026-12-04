@@ -163,6 +163,24 @@ list_panes_in_folder() {
     done
 }
 
+# Create detached tmux session <name> in <dir>, a new tmux server in its own systemd scope.
+# Started from the Remote Control service, a server would otherwise join its unit and die
+# with it on a restart or a crash; a server already running keeps its unit (warned).
+new_tmux_session() {
+  local name="$1" dir="$2" server_pid
+  if server_pid="$(tmux display-message -p '#{pid}' 2>/dev/null)"; then
+    if [[ "$(<"/proc/$server_pid/cgroup")" == "$(<"/proc/$$/cgroup")" ]]; then
+      echo "spawn: the running tmux server shares this caller's systemd unit: its sessions end" \
+        "when that unit restarts (the next server spawn starts gets a scope of its own)." >&2
+    fi
+  elif systemctl --user show-environment &>/dev/null; then
+    systemd-run --user --scope --quiet --collect --description="tmux server (spawn)" \
+      -- tmux new-session -d -s "$name" -c "$dir" && return
+    echo "spawn: could not start tmux in a systemd scope (above): it runs in the caller's unit." >&2
+  fi
+  tmux new-session -d -s "$name" -c "$dir"
+}
+
 command_start() {
   local dir name="" screen panes is_trust_allowed=false
   dir="$(resolve_dir "$1")"
@@ -200,7 +218,7 @@ command_start() {
   fi
 
   # Interactive shell first, so bashrc (mise, direnv) loads before claude runs.
-  tmux new-session -d -s "$name" -c "$dir"
+  new_tmux_session "$name" "$dir"
   tmux send-keys -t "=$name:" -l "claude --remote-control $(printf '%q' "$name")"
   tmux send-keys -t "=$name:" Enter
 

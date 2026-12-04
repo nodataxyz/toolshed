@@ -46,7 +46,10 @@ ${CLAUDE_SKILL_DIR}/scripts/spawn.sh start '<dir>' [--trust] [--name '<name>']
 
 It names the session (folder name, or `--name`), starts an interactive shell there
 (so mise and direnv load), types `claude --remote-control <name>`, waits for
-Claude's screen and prints the pane.
+Claude's screen and prints the pane. A tmux server it starts runs in a systemd scope of its own
+(when the user's systemd answers), so it outlives a restart of the Remote Control
+service it was started from; a server already running keeps its unit, and spawn warns
+when that is the caller's.
 
 Warnings (exit code → what to relay; existing sessions are never touched):
 - 3, trust prompt (folder never opened by Claude): the new session was
