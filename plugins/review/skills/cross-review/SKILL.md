@@ -54,9 +54,9 @@ skip its prompt-writing step and send the file as stdin
 model. A review takes minutes: run it in the background. If relay fails or times out,
 report its message, clean up (step 6) and stop.
 
-This step depends on toolshed's `relay:opencode` (`nodataxyz/toolshed`,
-`plugins/relay/skills/opencode/`): its `opencode.sh ask '<dir>' '<model>'` call with the
-prompt on stdin. When that script changes, check this step still matches.
+This step depends on the relay plugin's `opencode` skill (`plugins/relay/skills/opencode/`
+in this repository): its `opencode.sh ask '<dir>' '<model>'` call with the prompt on
+stdin. When that script changes, check this step still matches.
 
 ## 4. Verify every finding
 

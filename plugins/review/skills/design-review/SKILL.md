@@ -90,9 +90,9 @@ prompt-writing step and send the file as stdin
 model. A review takes minutes: run it in the background. If relay fails or times out,
 report its message, clean up (step 7) and stop.
 
-This step depends on toolshed's `relay:opencode` (`nodataxyz/toolshed`,
-`plugins/relay/skills/opencode/`), as `/cross-review` does: when its `opencode.sh ask`
-call changes, check both.
+This step depends on the relay plugin's `opencode` skill (`plugins/relay/skills/opencode/`
+in this repository), as `/cross-review` does: when its `opencode.sh ask` call changes,
+check both.
 
 ## 5. Verify every claim
 
