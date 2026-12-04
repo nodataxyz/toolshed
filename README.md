@@ -13,6 +13,8 @@ A shared Claude Code plugin marketplace of small utilities. Enable only the plug
 | `modes` | `chat` | `/chat` | Read-only discussion mode: read files, search the web, no code changes |
 | | `wait` | `/wait` | Present a plan and wait for confirmation before implementing |
 | | `go` | `/go` | Finisher: simplify, test end-to-end, code-review. No commit |
+| | `reformulate` | `/reformulate [text\|path]` | Restate an instruction as its reader would understand it, list its ambiguities, propose a clearer wording; acts on nothing |
+| | `questions` | `/questions [text\|path]`, or "ask me" with open questions | Turn open questions into a sequence of choices with options (recommended first), asked interactively; report the decisions |
 | `coding` | `python` | auto on `*.py` | Python conventions and tooling (uv, ruff, ty, polars) |
 | | `golang` | auto on `*.go` | Go conventions and tooling (mise, gofmt, go vet, staticcheck) |
 | `memo` | `todo` | `/todo`, and when work leaves something open | Track the project's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`), checked after every edit by a hook |

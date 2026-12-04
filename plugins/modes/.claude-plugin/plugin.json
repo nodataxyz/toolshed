@@ -1,6 +1,6 @@
 {
   "name": "modes",
-  "description": "Set how far Claude goes in a session: chat (discuss), wait (plan first), go (finish).",
+  "description": "Set how far Claude goes in a session and how it checks with you: chat (discuss), wait (plan first), go (finish), reformulate (is an instruction clear), questions (pick answers from options).",
   "author": { "name": "nodataxyz" },
   "repository": "https://github.com/nodataxyz/toolshed",
   "license": "MIT"
