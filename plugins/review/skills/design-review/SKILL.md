@@ -1,6 +1,6 @@
 ---
 name: design-review
-description: Design review of a whole feature, across its pull requests - is it simple or over-engineered (rules stated in several places, concepts that do not pay for themselves, special cases, gaps between the pieces) - first your own assessment, then a counter-assessment by another model family (Gemini through relay:opencode), every claim verified against the code before it is reported; decisions go to the user. Use at the end of a feature spanning several pull requests or changing the data model, before its last pull request into the development branch; in every release (the release skill runs it); and whenever the user asks for a design review, a counter-assessment, or "is this over-engineered".
+description: Design review of a whole feature, across its pull requests - is it simple or over-engineered (rules stated in several places, concepts that do not pay for themselves, special cases, gaps between the pieces) - first your own assessment, then a counter-assessment by another model family (Gemini through relay:opencode), every claim verified against the code before it is reported; decisions go to the user. Use only when asked: when the user asks for a design review, a counter-assessment, or "is this over-engineered", or when another skill or the user's own rules call it (at the end of a feature, in a release).
 argument-hint: <base>..<head> [<design-ref>...] [<model-hint>]
 ---
 
@@ -16,11 +16,12 @@ over-report, so nothing reaches the user before you have checked it.
 
 ## When
 
+On request, or when another skill or the user's rules call it. Where it pays:
+
 - **End of a feature** that spans several pull requests or changes the data model
   (migrations, a new concept, a rule moved between layers): after its pieces are merged
   on the development branch, before its last pull request, so that one carries the fixes.
-- **Every release**: the release skill runs it on what ships, before the cross-review.
-- On request.
+- **A release**: on what ships, before the cross-review.
 
 Not for a single small change: the per-diff reviews cover it, and a design review costs
 about 2 USD.

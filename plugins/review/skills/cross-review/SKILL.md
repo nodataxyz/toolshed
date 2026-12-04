@@ -1,6 +1,6 @@
 ---
 name: cross-review
-description: Second-model review of a pull request or diff - correctness bugs plus simplification - by another model family (Gemini through relay:opencode), with every finding verified against the code before it is reported; confirmed findings go to the PR only on the user's approval. Use it whenever a release PR (staging → production branch) is opened or about to be merged, even if the user only says "release PR is up" or "have Gemini look at #52", and whenever they ask for a cross-model, second-model or Gemini review of a change.
+description: Second-model review of a pull request or diff - correctness bugs plus simplification - by another model family (Gemini through relay:opencode), with every finding verified against the code before it is reported; confirmed findings go to the PR only on the user's approval. Use only when asked: when the user asks for a cross-model, second-model or Gemini review of a change ("have Gemini look at #52"), or when another skill or the user's own rules call it (a release workflow, for instance).
 argument-hint: [<pr-number> | <base>..<head>] [<model-hint>]
 ---
 
