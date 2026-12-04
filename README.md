@@ -18,6 +18,8 @@ A shared Claude Code plugin marketplace of small utilities. Enable only the plug
 | `memo` | `todo` | `/todo`, and when work leaves something open | Track the project's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`), checked after every edit by a hook |
 | | `note` | `/note <title>` | Fleeting notes (research, design, work in progress), written only on request, until turned into docs |
 | `debrief` | `debrief` | `/debrief [session\|repo\|machine] [period]` | Report what was done today (or another period) in the session, the repository or across the machine: features, fixes, PRs and issues, unfinished work, from git, GitHub events and transcripts |
+| `review` | `cross-review` | `/cross-review [<pr> \| <base>..<head>] [<model-hint>]` | A pull request or diff reviewed by another model family (relay's `opencode`), every finding verified; posted to the PR only on your approval |
+| | `design-review` | `/design-review <base>..<head> [<design-ref>...] [<model-hint>]` | A feature's design across its pull requests: your assessment, then another model family's counter, every claim verified |
 
 ## Install
 
