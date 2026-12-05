@@ -2,12 +2,14 @@
 set -euo pipefail
 
 # Open a detached tmux session in a folder and start Claude with Remote Control.
-# The session and the Remote Control name are both the folder's basename.
+# The session and the Remote Control name are both the folder's basename, or --name.
 #
 #   spawn.sh lookup <word-or-path>  Resolve a folder: a path as given, else z, else find.
 #   spawn.sh find <word>            Find folders named exactly <word> under $HOME.
-#   spawn.sh start <dir> [--trust] [--name <name>]
-#                                   Create the session, start Claude, print the pane.
+#   spawn.sh name <dir>             Print the session name start gives <dir>.
+#   spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>]
+#                                   Create the session, start Claude (resuming that
+#                                   conversation if given), print the pane.
 #
 # lookup/find print one "<source><TAB><dir>" line per candidate, source being
 # path, z or find. The caller approves z and find results before start.
@@ -181,8 +183,17 @@ new_tmux_session() {
   tmux new-session -d -s "$name" -c "$dir"
 }
 
+# Print the session name for folder <dir>: its basename, with what tmux or claude would
+# misread made into _.
+session_name_for() {
+  local name
+  name="$(basename "$1")"
+  name="${name//[^$SESSION_NAME_CHARS]/_}"
+  printf '%s\n' "${name/#-/_}"
+}
+
 command_start() {
-  local dir name="" screen panes is_trust_allowed=false
+  local dir name="" resume_id="" screen panes is_trust_allowed=false
   dir="$(resolve_dir "$1")"
   shift
   while (($# > 0)); do
@@ -195,16 +206,20 @@ command_start() {
         name="$2"
         shift
         ;;
-      *) die "unknown start option: $1 (--trust, --name <name>)" ;;
+      --resume)
+        [[ $# -ge 2 && "$2" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
+          die "--resume needs a session id (a UUID)"
+        resume_id="$2"
+        shift
+        ;;
+      *) die "unknown start option: $1 (--trust, --name <name>, --resume <session-id>)" ;;
     esac
     shift
   done
 
   # An explicit --name means a second session in the folder is deliberate.
   if [[ -z "$name" ]]; then
-    name="$(basename "$dir")"
-    name="${name//[^$SESSION_NAME_CHARS]/_}"
-    name="${name/#-/_}"
+    name="$(session_name_for "$dir")"
     panes="$(list_panes_in_folder "$dir")"
     if [[ -n "$panes" ]]; then
       warn_and_exit "$EXIT_FOLDER_OPEN" "a tmux session is already open in $dir:"$'\n'"$panes"$'\n'"Nothing started. Attach to it, or rerun with --name <name> for another session."
@@ -219,7 +234,7 @@ command_start() {
 
   # Interactive shell first, so bashrc (mise, direnv) loads before claude runs.
   new_tmux_session "$name" "$dir"
-  tmux send-keys -t "=$name:" -l "claude --remote-control $(printf '%q' "$name")"
+  tmux send-keys -t "=$name:" -l "claude --remote-control $(printf '%q' "$name")${resume_id:+ --resume $resume_id}"
   tmux send-keys -t "=$name:" Enter
 
   screen="$(wait_for_screen "$name" "$REMOTE_CONTROL_ACTIVE_TEXT" "$TRUST_PROMPT_YES_TEXT")"
@@ -246,11 +261,12 @@ command_start() {
   echo "Attach: tmux attach -t $name"
 }
 
-usage="usage: spawn.sh lookup|find <arg> | spawn.sh start <dir> [--trust] [--name <name>]"
+usage="usage: spawn.sh lookup|find|name <arg> | spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>]"
 [[ $# -ge 2 ]] || die "$usage"
 case "$1" in
   lookup) [[ $# -eq 2 ]] || die "$usage"; command_lookup "$2" ;;
   find) [[ $# -eq 2 ]] || die "$usage"; command_find "$2" ;;
+  name) [[ $# -eq 2 ]] || die "$usage"; session_name_for "$2" ;;
   start) shift; command_start "$@" ;;
-  *) die "unknown command: $1 (lookup, find or start)" ;;
+  *) die "unknown command: $1 (lookup, find, name or start)" ;;
 esac
