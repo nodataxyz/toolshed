@@ -10,7 +10,7 @@ A shared Claude Code plugin marketplace of small utilities. Enable only the plug
 | | `spawn` | `/spawn <folder>` | Start Claude with Remote Control in a detached tmux session in a folder (path, or a word resolved via `z` then `find`, approved by you) |
 | | `revive` | `/revive [days]` | List the Remote Control sessions that stopped (crash, killed tmux session, exit) and restart the ones you pick, resuming each conversation |
 | | `scratch` | `/scratch <name> [purpose]` | Create `~/scratch/<name>` with its `README.md` and start Claude with Remote Control there in a detached tmux session, trusting the new folder (an existing one never) |
-| | `opencode` | `/opencode <model-hint> <request>` | Send a read-only prompt to another model through opencode (model matched from `opencode models`, approved by you) and check its reply |
+| | `opencode` | `/opencode [<model-hint>] <request>` | Send a read-only prompt to another model through opencode (model matched from `opencode models`, or the default model) and check its reply. Calls within the auto-approval policy (Gemini, under a cost limit) run without asking; any other needs your approval, which covers the session up to a cost ceiling, then asks again. Default model and policy: the top of `scripts/opencode.sh` |
 | `modes` | `chat` | `/chat` | Read-only discussion mode: read files, search the web, no code changes |
 | | `wait` | `/wait` | Present a plan and wait for confirmation before implementing |
 | | `go` | `/go` | Finisher: simplify, test end-to-end, code-review. No commit |
@@ -50,8 +50,8 @@ claude plugin marketplace add nodataxyz/toolshed
 claude plugin install relay@toolshed   # repeat per plugin
 ```
 
-`opencode` needs [opencode](https://opencode.ai) and `jq`; provider keys come from opencode
-(`opencode auth login`). `debrief` reads GitHub through `gh` when it is logged in. `memo` needs [folio](https://github.com/dixie6502/folio) on `PATH`, and `note` needs `wkref` for
+`opencode` needs [opencode](https://opencode.ai), `jq` and `sqlite3`; provider keys come from opencode
+(`opencode auth login`). It reads model prices from the models catalog opencode keeps, and runs opencode only with `--standalone`, never its background service. `debrief` reads GitHub through `gh` when it is logged in. `memo` needs [folio](https://github.com/dixie6502/folio) on `PATH`, and `note` needs `wkref` for
 its links. Every `TODO.md` and note lives in the current folder's folio notebook, outside the
 clones: the owner's `notebooks/` store (the owner's notes repository cloned into
 `~/<host>/<owner>/notebooks`), or a local `notes/` folder elsewhere. folio's `folio-sync` service
