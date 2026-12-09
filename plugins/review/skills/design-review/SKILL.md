@@ -82,14 +82,16 @@ secret, stop and tell the user (global Secrets rule). Other errors: report and s
 `neon` (Gemini 4 Neon), as `/cross-review`, for the same reasons; a hint in the argument
 wins. Cost: about 2 USD (1.76 USD on 2026-12-03 for a four-pull-request feature: two of
 three findings overturned, five bugs found, four confirmed). Give the expected cost when
-the user approves the model. (Amounts in USD, never a dollar sign before a digit: a skill
-reads it as an argument.)
+relay asks the user to approve. (Amounts in USD, never a dollar sign before a digit: a
+skill reads it as an argument.)
 
 Invoke `relay:opencode` with the model hint and `dir`. The prompt is written: skip its
 prompt-writing step and send the file as stdin
-(`opencode.sh ask '<dir>' '<model>' < '<prompt>'`). relay asks the user to approve the
-model. A review takes minutes: run it in the background. If relay fails or times out,
-report its message, clean up (step 7) and stop.
+(`opencode.sh ask '<dir>' '<model>' < '<prompt>'`). relay runs it within its
+auto-approval policy or asks the user to approve, before sending or after stopping
+mid-run; keep `dir` until relay is done, as it may continue the session. A review
+takes minutes: run it in the background. If relay fails or times out, or the user
+declines, report its message, clean up (step 7) and stop.
 
 This step depends on the relay plugin's `opencode` skill (`plugins/relay/skills/opencode/`
 in this repository), as `/cross-review` does: when its `opencode.sh ask` call changes,

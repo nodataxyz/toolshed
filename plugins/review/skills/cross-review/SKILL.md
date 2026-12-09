@@ -43,16 +43,19 @@ wins.
 Cost: about 2 USD a review, whatever the size: 2.09 USD for a 2,300-line release PR
 (2026-11-23: 2 findings, both confirmed), 2.17 USD for an 879-line one with a design
 focus (2026-11-30: 4 findings, 1 confirmed). It follows how much the model reads and
-thinks, not the diff's length. Give the expected cost when the user approves the model.
-(Amounts in USD, never a dollar sign before a digit: a skill reads it as an argument.)
+thinks, not the diff's length. Give the expected cost when relay asks the user to
+approve. (Amounts in USD, never a dollar sign before a digit: a skill reads it as an
+argument.)
 
 ## 3. Send
 
 Invoke `relay:opencode` with the model hint and `dir`. The prompt is already written:
 skip its prompt-writing step and send the file as stdin
-(`opencode.sh ask '<dir>' '<model>' < '<prompt>'`). relay asks the user to approve the
-model. A review takes minutes: run it in the background. If relay fails or times out,
-report its message, clean up (step 6) and stop.
+(`opencode.sh ask '<dir>' '<model>' < '<prompt>'`). relay runs it within its
+auto-approval policy or asks the user to approve, before sending or after stopping
+mid-run; keep `dir` until relay is done, as it may continue the session. A review
+takes minutes: run it in the background. If relay fails or times out, or the user
+declines, report its message, clean up (step 6) and stop.
 
 This step depends on the relay plugin's `opencode` skill (`plugins/relay/skills/opencode/`
 in this repository): its `opencode.sh ask '<dir>' '<model>'` call with the prompt on
