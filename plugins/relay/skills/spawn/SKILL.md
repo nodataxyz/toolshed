@@ -7,7 +7,7 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/spawn.sh *)
 
 # Spawn a Remote Control session
 
-Argument: one folder word (`graph`) or a path (`~/GitHub/x/y`, `./sub`), plus
+Argument: one folder word (`graph`) or a path (`~/path/to/repo`, `./sub`), plus
 optional flags, passed to `start` only:
 - `--trust`: answer Claude's "trust this folder?" prompt with "Yes".
 - `--name <name>`: session name instead of the folder's;

@@ -12,14 +12,13 @@ Request: $ARGUMENTS
 
 A note is fleeting: it exists to be turned into the project's docs, which do not
 exist yet and are written from the notes later. Notes live in the current folder's
-folio notebook, printed by `folio --dir` (`~/<host>/<owner>/notebooks/<repo>` for a
-repository, in its owner's store; a `notes/` folder inside any other folder),
-beside its `TODO.md` and the item details under `todo/`, never in a project repo.
-A store is versioned and synced by folio's `folio-sync` service; a local `notes/`
-is neither. With no notebook yet, `notes.sh init` creates it in the owner's store;
-when the parent has no store it fails and folio says so: ask the user whether to
-set up the store first or use a local `notes/` (`notes.sh init --local`), as
-`/todo init` does.
+folio notebook, printed by `folio --dir` (for a repository, the notebook named after
+it in its owner's store; a `notes/` folder inside any other folder), beside its
+`TODO.md` and the item details under `todo/`, never in a project repo. A store is
+versioned and synced by folio's `folio-sync` service; a local `notes/` is neither.
+With no notebook yet, `notes.sh init` creates it in the owner's store; when no store
+serves the folder it fails and folio says so: ask the user whether to set up the store
+first or use a local `notes/` (`notes.sh init --local`), as `/todo init` does.
 
 ## Format
 

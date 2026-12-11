@@ -6,11 +6,15 @@
 #   revive.sh restart <name> <dir> <id>    Resume conversation <id> in <dir> as <name>.
 #
 # list prints "<name><TAB><dir><TAB><id><TAB><last activity><TAB><state>", state gone,
-# shell or busy (SKILL.md says what each means); restart exits 1 on an error, EXIT_BUSY
-# when something runs the conversation or the tmux session, else with spawn.sh's code.
+# shell, busy or missing (SKILL.md says what each means); restart exits 1 on an error,
+# EXIT_BUSY when something runs the conversation or the tmux session, else with
+# spawn.sh's code.
 # A stopped session is the newest transcript (~/.claude/projects/*/<id>.jsonl) of a
 # folder that runs no claude, with a bridge-session record (Remote Control, interactive;
 # the Remote Control server's own sessions have none).
+# A transcript's folder is the one Claude resumes it in: the cwd that names its projects
+# entry, not a later cwd (they follow cd), so a moved folder shows once its entry is
+# renamed and its cwds rewritten, or once the session is resumed there.
 set -Eeuo pipefail
 # Name the command errexit stops on, so the script never exits without a message; once,
 # in the main shell (a failing command substitution is reported by its caller's line).
@@ -45,6 +49,28 @@ is_idle() {
   done < <(tmux list-panes -s -t "=$1" -F '#{pane_current_command}')
 }
 
+# Prints the folder of transcript <file>: the last of its cwds that names its projects
+# entry (as Claude does, each character but a letter or digit made a -) and exists.
+# With none naming it (the entry renamed by a move, or named in a way this misses), the
+# first cwd, which may be gone. Fails when it has no cwd, or when the cwds naming the
+# entry are all gone: a deleted folder, not a moved one.
+transcript_folder() {
+  local LC_ALL=C.UTF-8 # set before the expansions below: a - per character
+  local entry cwd first='' named='' existing=''
+  entry=$(basename "$(dirname "$1")")
+  while IFS= read -r cwd; do
+    if [[ -z $first ]]; then first=$cwd; fi
+    if [[ ${cwd//[^A-Za-z0-9]/-} == "$entry" ]]; then
+      named=$cwd
+      if [[ -d $cwd ]]; then existing=$cwd; fi
+    fi
+  done < <(grep -o '"cwd":"[^"]*"' "$1" | cut -d'"' -f4 | uniq)
+  if [[ -n $existing ]]; then echo "$existing"
+  elif [[ -n $first && -z $named ]]; then echo "$first"
+  else return 1
+  fi
+}
+
 command_list() {
   local days=${1:-$DEFAULT_DAYS} modified transcript folder id name state live sessions
   local -A seen session_in
@@ -57,16 +83,16 @@ command_list() {
     if [[ -n $folder && ! -v session_in[$folder] ]]; then session_in[$folder]=$name; fi
   done <<<"$sessions"
   while IFS=$'\t' read -r modified transcript; do
-    folder=$(grep -m1 -o '"cwd":"[^"]*"' "$transcript" | cut -d'"' -f4) || continue
-    [[ -n $folder && -d $folder && ! -v seen[$folder] ]] || continue
+    folder=$(transcript_folder "$transcript") || continue
+    [[ ! -v seen[$folder] ]] || continue
     grep -qxF "$folder" <<<"$live" && continue
-    # Last, as it may read the whole file; the cwd is in its first lines.
     grep -q '"type":"bridge-session"' "$transcript" || continue
     seen[$folder]=1   # newest first: older transcripts of the folder are skipped
     id=$(basename "$transcript" .jsonl)
     name=${session_in[$folder]:-}
-    if [[ -z $name ]]; then
+    if [[ -z $name || ! -d $folder ]]; then
       name=$("$spawn_script" name "$folder") state=gone
+      [[ -d $folder ]] || state=missing
     elif is_idle "$name"; then state=shell
     else state=busy
     fi

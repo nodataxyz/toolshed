@@ -16,11 +16,14 @@ ${CLAUDE_SKILL_DIR}/scripts/revive.sh list [days]
 ```
 
 Each line: `<name><TAB><folder><TAB><session id><TAB><last activity><TAB><state>`, newest
-first: a Remote Control session whose folder runs no Claude. State: `gone` (no tmux
+first: a Remote Control session whose folder runs no Claude. Its folder is the one
+Claude resumes it in (where it started, not where it last worked). State: `gone` (no tmux
 session in the folder; the name is the folder's, which may differ from the one it had),
 `shell` (its tmux session is idle at a shell: restart replaces it), `busy` (its tmux
-session runs something: restart refuses). Nothing printed: say no session stopped in that
-window.
+session runs something: restart refuses), `missing` (its folder moved: its
+`~/.claude/projects` entry was renamed and the folder shown, where it was, is gone;
+restart refuses it). A deleted folder's sessions are not listed. Nothing printed: say no
+session stopped in that window.
 
 A session the user ended on purpose looks the same, so never restart one unasked: show
 the list (name, folder, last activity, state) and ask which to restart, with
@@ -42,3 +45,8 @@ as active, show the pane lines and the attach command, and do not say it was res
   is the user's call.
 - Exit 5 (spawn): the name is taken; relay it.
 - Exit 1: relay the error.
+
+A `missing` session can be restarted only in the folder it moved to, if the user names
+it: pass that folder. Claude finds the conversation there when its transcripts moved with
+the folder (its `~/.claude/projects` entry renamed); if Remote Control does not show as
+active, report as above.

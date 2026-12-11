@@ -14,14 +14,14 @@ Request: $ARGUMENTS
 - First argument ending in `.md` (leading `@` optional): that file. Edit a file outside
   the current notebook only when the user names it this way.
 - Otherwise: `TODO.md` in the current folder's notebook, printed by `folio --dir`
-  (`~/<host>/<owner>/notebooks/<repo>` for a repository, in its owner's store; a
-  `notes/` folder inside any other folder). This is the script's default when no
-  file is passed. Never write a `TODO.md` into a repo.
+  (for a repository, the notebook named after it in its owner's store; a `notes/`
+  folder inside any other folder). This is the script's default when no file is
+  passed. Never write a `TODO.md` into a repo.
 - No notebook here (`folio --dir` fails): only `init` creates one; any other
   operation relays the message and stops.
-- `init` with no store in the folder's parent: `todo.sh init` fails and folio's
+- `init` with no store serving the folder: `todo.sh init` fails and folio's
   message says so. Ask the user: set up the owner's store first (clone its notes
-  repository into `<parent>/notebooks`, then init again), or a local `notes/`
+  repository where folio's message says, then init again), or a local `notes/`
   folder in this folder (`todo.sh init --local`, unsynced; inside a repository it
   would sit in the repo, so recommend the store there). Never choose for them.
 

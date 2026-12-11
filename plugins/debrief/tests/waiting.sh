@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # waiting.py lists the open You items of managed TODO.md files, folded onto one line,
-# and its three pull request sections. Runs against a private HOME holding one notebook
-# store; GitHub is read for real through the caller's gh login (GH_CONFIG_DIR), and an
-# unreadable GitHub must show as "not read" in its section, not stop the rest.
+# and its three pull request sections; it reads stores beside the clones and in folio's
+# layout by role. Runs against a private HOME holding notebook stores; GitHub is read
+# for real through the caller's gh login (GH_CONFIG_DIR), and an unreadable GitHub must
+# show as "not read" in its section, not stop the rest.
 #
 #   plugins/debrief/tests/waiting.sh     Prints each check; exit 1 on a failure.
 set -euo pipefail
@@ -18,6 +19,7 @@ export GH_CONFIG_DIR=${GH_CONFIG_DIR:-$HOME/.config/gh}
 export HOME=$sandbox
 store=$HOME/GitHub/nodataxyz/notebooks
 mkdir -p "$store/project" "$store/unmanaged"
+touch "$store/.folio"
 cat >"$store/project/TODO.md" <<'TODO'
 <!-- managed by /todo -->
 # TODO
@@ -66,8 +68,7 @@ check "ticked item left out" lacks "ticked"
 check "other sections left out" lacks "agent's own item"
 check "unmanaged TODO.md left out" lacks "unmanaged"
 check "unreadable TODO.md reported, the rest still read" contains "- not read: $store/binary/TODO.md: "
-check "missing store reported" \
-  contains "- not read: no notebook store at $HOME/GitHub/polygonteam/notebooks"
+check "missing store reported" contains "- not read: no notebook store at ~/*/polygonteam/notebooks"
 check "review requested section" contains "## Review requested from alxn0"
 check "approved section" contains "## Approved, waiting for your merge"
 check "relay-console section" contains "## nodataxyz/relay-console, waiting for your go to finn"
@@ -77,6 +78,14 @@ check "no gh login: exit 0" test "$code" -eq 0
 check "no gh login: the 3 pull request sections say not read, as the bad file and store do" \
   test "$(grep -c '^- not read: ' <<<"$signed_out_output")" -eq 5
 check "no gh login: notebooks still read" grep -qF -- "- ! An action only the user can do." <<<"$signed_out_output"
+# Mid-move, a store in each layout: both are read; a notebooks/ folio did not mark is not.
+mkdir -p "$HOME/notes/nodataxyz" "$HOME/Other/nodataxyz/notebooks/unmarked"
+cp -r "$store" "$HOME/notes/nodataxyz/notebooks"
+cp "$store/project/TODO.md" "$HOME/Other/nodataxyz/notebooks/unmarked/TODO.md"
+output=$(GH_CONFIG_DIR=$sandbox/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$waiting_script" 2>&1) || true
+check "store by role read" contains "### nodataxyz/project · $HOME/notes/nodataxyz/notebooks/project/TODO.md"
+check "store beside the clones still read" contains "### nodataxyz/project · $store/project/TODO.md"
+check "unmarked notebooks/ left out" lacks "unmarked"
 code=0
 "$waiting_script" extra &>/dev/null || code=$?
 check "an argument is a usage error (64)" test "$code" -eq 64
