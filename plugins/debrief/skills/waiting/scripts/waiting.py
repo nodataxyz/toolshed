@@ -138,7 +138,11 @@ def collect_todo_section() -> list[str]:
             lines.append(f"- not read: no notebook store at {store}")
             continue
         for todo_file in sorted(store.glob("*/TODO.md")):
-            items = read_user_items(todo_file)
+            try:
+                items = read_user_items(todo_file)
+            except (OSError, UnicodeDecodeError) as error:
+                lines.append(f"- not read: {todo_file}: {error}")
+                continue
             if items:
                 lines.append(f"### {owner}/{todo_file.parent.name} · {todo_file}")
                 lines.extend(f"- {item}" for item in items)

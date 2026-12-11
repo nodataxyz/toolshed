@@ -31,6 +31,8 @@ cat >"$store/project/TODO.md" <<'TODO'
 ## Now
 - [ ] The agent's own item.
 TODO
+mkdir -p "$store/binary"
+printf '\377\376 not UTF-8\n' >"$store/binary/TODO.md"
 cat >"$store/unmanaged/TODO.md" <<'TODO'
 # TODO
 
@@ -63,6 +65,7 @@ check "questions before actions" contains $'- ? A question for the user, folded 
 check "ticked item left out" lacks "ticked"
 check "other sections left out" lacks "agent's own item"
 check "unmanaged TODO.md left out" lacks "unmanaged"
+check "unreadable TODO.md reported, the rest still read" contains "- not read: $store/binary/TODO.md: "
 check "missing store reported" \
   contains "- not read: no notebook store at $HOME/GitHub/polygonteam/notebooks"
 check "review requested section" contains "## Review requested from alxn0"
@@ -71,8 +74,8 @@ check "relay-console section" contains "## nodataxyz/relay-console, waiting for 
 signed_out_output=$(GH_CONFIG_DIR=$sandbox/no-gh GH_TOKEN='' GITHUB_TOKEN='' "$waiting_script" 2>&1) &&
   code=0 || code=$?
 check "no gh login: exit 0" test "$code" -eq 0
-check "no gh login: the 3 pull request sections and the missing store say not read" \
-  test "$(grep -c '^- not read: ' <<<"$signed_out_output")" -eq 4
+check "no gh login: the 3 pull request sections say not read, as the bad file and store do" \
+  test "$(grep -c '^- not read: ' <<<"$signed_out_output")" -eq 5
 check "no gh login: notebooks still read" grep -qF -- "- ! An action only the user can do." <<<"$signed_out_output"
 code=0
 "$waiting_script" extra &>/dev/null || code=$?
