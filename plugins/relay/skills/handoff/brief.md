@@ -10,7 +10,7 @@ The receiver has none of the sender's context: the brief must stand alone.
 ---
 from: <sender hostname>
 date: <YYYY-MM-DD>
-project: <optional: path of the project on the receiver, e.g. ~/GitHub/owner/repo>
+project: <optional: path of the project on the receiver, where it is cloned there>
 ---
 # <Title: the work, imperative>
 

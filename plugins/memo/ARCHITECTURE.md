@@ -17,7 +17,7 @@ folder's notebook with `folio --dir`. Claude meets them only when a skill reads
 them on purpose, never through a search of the project.
 
 ```
-~/<host>/<owner>/
+~/<host>/<owner>/             beside the clones:
   <repo>/                     a clone: no notes inside
   notebooks/                  the owner's store: a git clone with a private remote
     .folio                    store marker
@@ -26,6 +26,9 @@ them on purpose, never through a search of the project.
       TODO.md
       todo/                   item detail files, deleted with their item
       <note>.md
+~/src/<host>/<owner>/<repo>/  or folio's layout by role: a clone,
+~/notes/<owner>/notebooks/    and the owner's store, for every host
+  <repo>/                     the clone's notebook, as above
 <folder>/notes/               any other folder's notebook, local and unsynced
 ```
 
@@ -34,9 +37,10 @@ them on purpose, never through a search of the project.
   folder gets one with `folio init` (or `/todo init`, `/note`), elsewhere the
   skills refuse.
 - **Stores are set up by the user**, by cloning the owner's notes repository
-  into `~/<host>/<owner>/notebooks`. With no store there, `/todo init` and
-  `/note` relay folio's refusal and ask: set up the store, or a local `notes/`
-  (`--local`). Without a terminal, folio never decides for the user.
+  into `~/<host>/<owner>/notebooks` (`~/notes/<owner>/notebooks` in the layout
+  by role). With no store there, `/todo init` and `/note` relay folio's refusal
+  and ask: set up the store, or a local `notes/` (`--local`). Without a terminal,
+  folio never decides for the user.
 - Nothing is written into clones: no `TODO.md`, no `note/`. A project's files
   are found only through folio, never by searching it.
 - `folio check` reports notebooks gone astray (orphans, strays) and stores that

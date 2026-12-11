@@ -52,10 +52,10 @@ claude plugin install relay@toolshed   # repeat per plugin
 ```
 
 `opencode` needs [opencode](https://opencode.ai), `jq` and `sqlite3`; provider keys come from opencode
-(`opencode auth login`). It reads model prices from the models catalog opencode keeps, and runs opencode only with `--standalone`, never its background service. `debrief` reads GitHub through `gh` when it is logged in; `waiting` also reads the `nodataxyz` and `polygonteam` notebook stores (`~/GitHub/<owner>/notebooks`). `memo` needs [folio](https://github.com/dixie6502/folio) on `PATH`, and `note` needs `wkref` for
+(`opencode auth login`). It reads model prices from the models catalog opencode keeps, and runs opencode only with `--standalone`, never its background service. `debrief` reads GitHub through `gh` when it is logged in; `waiting` also reads the `nodataxyz` and `polygonteam` notebook stores, wherever folio keeps them. `memo` needs [folio](https://github.com/dixie6502/folio) on `PATH`, and `note` needs `wkref` for
 its links. Every `TODO.md` and note lives in the current folder's folio notebook, outside the
-clones: the owner's `notebooks/` store (the owner's notes repository cloned into
-`~/<host>/<owner>/notebooks`), or a local `notes/` folder elsewhere. folio's `folio-sync` service
+clones: the owner's `notebooks/` store (the owner's notes repository, cloned where folio
+looks for it), or a local `notes/` folder elsewhere. folio's `folio-sync` service
 syncs the stores; `memo` never commits. Do not enable it next to another plugin that ships a `todo`
 skill: both would manage open items. Design: [`plugins/memo/ARCHITECTURE.md`](plugins/memo/ARCHITECTURE.md).
 
@@ -81,7 +81,7 @@ Register the local clone instead of GitHub; it is loaded in place, so edits appl
 after `/reload-plugins`:
 
 ```bash
-claude plugin marketplace add ~/GitHub/nodataxyz/toolshed
+claude plugin marketplace add path/to/toolshed   # your clone
 claude plugin install relay@toolshed
 ```
 
