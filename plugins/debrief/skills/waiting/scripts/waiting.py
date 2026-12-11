@@ -12,8 +12,9 @@ Sources, read-only:
         gives finn the go.
     A pull request is listed once, in the first of these groups it falls in.
   - The `You` items of each TODO.md managed by memo's `todo`, in the OWNERS'
-    notebook stores (~/GitHub/<owner>/notebooks/<notebook>/TODO.md),
-    questions first; ticked items are left out: the user has answered them.
+    notebook stores (~/*/<owner>/notebooks/<notebook>/TODO.md, a store being
+    marked by folio's .folio), questions first; ticked items are left out: the
+    user has answered them.
 
 Prints one section per group, one line per item. A GitHub failure is printed
 in its section instead of stopping the rest.
@@ -32,6 +33,10 @@ OWNERS = ("nodataxyz", "polygonteam")
 USER_LOGIN = "alxn0"
 # Repository whose open pull requests wait for the user's go to finn.
 CONSOLE_REPOSITORY = "nodataxyz/relay-console"
+# An owner's notebook stores, as folio finds them: ~/<host>/<owner>/notebooks beside
+# the clones, ~/notes/<owner>/notebooks in its layout by role; folio marks each one.
+STORE_PATTERN = "*/{owner}/notebooks"
+STORE_MARKER = ".folio"
 # Most pull requests read per GitHub query.
 SEARCH_LIMIT = 100
 # memo's todo.sh owns the TODO.md format; this reads, as its check does: the
@@ -133,11 +138,16 @@ def collect_todo_section() -> list[str]:
     """The You items of every managed TODO.md in the OWNERS' notebook stores."""
     lines = ["## You items in the notebooks"]
     for owner in OWNERS:
-        store = Path.home() / "GitHub" / owner / "notebooks"
-        if not store.is_dir():
-            lines.append(f"- not read: no notebook store at {store}")
+        pattern = STORE_PATTERN.format(owner=owner)
+        markers = sorted(Path.home().glob(f"{pattern}/{STORE_MARKER}"))
+        if not markers:
+            lines.append(f"- not read: no notebook store at ~/{pattern}")
             continue
-        for todo_file in sorted(store.glob("*/TODO.md")):
+        stores = [marker.parent for marker in markers]
+        todo_files = [
+            path for store in stores for path in sorted(store.glob("*/TODO.md"))
+        ]
+        for todo_file in todo_files:
             try:
                 items = read_user_items(todo_file)
             except (OSError, UnicodeDecodeError) as error:
