@@ -7,7 +7,7 @@ A shared Claude Code plugin marketplace of small utilities. Enable only the plug
 | `relay` | `handoff` | `/handoff <target>` | Draft a self-contained brief of the session, approve it, copy it to `<target>:inbox/`, or with `--local` stage it in `~/send/` for the receiver to pull |
 | | `inbox` | `/inbox [--pull <host>]` | Plan and do a received brief with approval, then delete it or queue what is left; `--pull` first moves the briefs staged on `<host>` into `~/inbox/` |
 | | `whereami` | `/whereami` | Print `user@host:cwd` of the session |
-| | `spawn` | `/spawn <folder>` | Start Claude with Remote Control in a detached tmux session in a folder (path, or a word resolved via `z` then `find`, approved by you) |
+| | `spawn` | `/spawn <folder>` | Start Claude with Remote Control in a detached tmux session in a folder (path, or a word resolved via `z` then `find`, approved by you), named `<user>@<host>-<folder>` in the Claude app |
 | | `revive` | `/revive [days]` | List the Remote Control sessions that stopped (crash, killed tmux session, exit) and restart the ones you pick, resuming each conversation |
 | | `scratch` | `/scratch <name> [purpose]` | Create `~/scratch/<name>` with its `README.md` and start Claude with Remote Control there in a detached tmux session, trusting the new folder (an existing one never) |
 | | `opencode` | `/opencode [<model-hint>] <request>` | Send a read-only prompt to another model through opencode (model matched from `opencode models`, or the default model) and check its reply. Calls within the auto-approval policy (Gemini, under a cost limit) run without asking; any other needs your approval, which covers the session up to a cost ceiling, then asks again. Default model and policy: the top of `scripts/opencode.sh` |
