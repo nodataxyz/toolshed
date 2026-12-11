@@ -21,6 +21,7 @@ A shared Claude Code plugin marketplace of small utilities. Enable only the plug
 | `memo` | `todo` | `/todo`, and when work leaves something open | Track the project's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`), checked after every edit by a hook |
 | | `note` | `/note <title>` | Fleeting notes (research, design, work in progress), written only on request, until turned into docs |
 | `debrief` | `debrief` | `/debrief [session\|repo\|machine] [period]` | Report what was done today (or another period) in the session, the repository or across the machine: features, fixes, PRs and issues, unfinished work, from git, GitHub events and transcripts |
+| | `waiting` | `/waiting`, or "what's waiting on me" | List what waits on you in `nodataxyz` and `polygonteam`: pull requests with your review requested or approved for your merge, open `relay-console` pull requests (finn's go), and the `You` items of both notebooks' TODO files; read-only |
 | `review` | `cross-review` | `/cross-review [<pr> \| <base>..<head>] [<model-hint>]` | A pull request or diff reviewed by another model family (relay's `opencode`), every finding verified; posted to the PR only on your approval |
 | | `design-review` | `/design-review <base>..<head> [<design-ref>...] [<model-hint>]` | A feature's design across its pull requests: your assessment, then another model family's counter, every claim verified |
 
@@ -51,7 +52,7 @@ claude plugin install relay@toolshed   # repeat per plugin
 ```
 
 `opencode` needs [opencode](https://opencode.ai), `jq` and `sqlite3`; provider keys come from opencode
-(`opencode auth login`). It reads model prices from the models catalog opencode keeps, and runs opencode only with `--standalone`, never its background service. `debrief` reads GitHub through `gh` when it is logged in. `memo` needs [folio](https://github.com/dixie6502/folio) on `PATH`, and `note` needs `wkref` for
+(`opencode auth login`). It reads model prices from the models catalog opencode keeps, and runs opencode only with `--standalone`, never its background service. `debrief` reads GitHub through `gh` when it is logged in; `waiting` also reads the `nodataxyz` and `polygonteam` notebook stores (`~/GitHub/<owner>/notebooks`). `memo` needs [folio](https://github.com/dixie6502/folio) on `PATH`, and `note` needs `wkref` for
 its links. Every `TODO.md` and note lives in the current folder's folio notebook, outside the
 clones: the owner's `notebooks/` store (the owner's notes repository cloned into
 `~/<host>/<owner>/notebooks`), or a local `notes/` folder elsewhere. folio's `folio-sync` service
