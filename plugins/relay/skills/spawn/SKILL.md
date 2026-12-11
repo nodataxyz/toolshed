@@ -1,6 +1,6 @@
 ---
 name: spawn
-description: Open a detached tmux session in a folder and start Claude with Remote Control there, so it can be driven from claude.ai/code or the phone. The session is named after the folder unless --name is given; in the Claude app it shows as `<prefix>-<name>`, the prefix being `$CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX` or `<user>@<host>`. Takes a path or a single word resolved like `j` (z frecency, user approves the match; else find under ~). Use when the user asks to spawn, open or start a remote Claude session or tmux session in a folder.
+description: Open a detached tmux session in a folder and start Claude with Remote Control there, so it can be driven from claude.ai/code or the phone. The session is named after the folder unless --name is given; in the Claude app it shows as `<user>@<host>-<name>`, in the form of Remote Control's own names. Takes a path or a single word resolved like `j` (z frecency, user approves the match; else find under ~). Use when the user asks to spawn, open or start a remote Claude session or tmux session in a folder.
 argument-hint: <word-or-path> [--trust] [--name <name>] [--resume <session-id>]
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/spawn.sh *)
 ---
@@ -47,7 +47,7 @@ ${CLAUDE_SKILL_DIR}/scripts/spawn.sh start '<dir>' [--trust] [--name '<name>'] [
 ```
 
 It names the session (folder name, or `--name`), starts an interactive shell there
-(so mise and direnv load), types `claude --remote-control <prefix>-<name>` (with
+(so mise and direnv load), types `claude --remote-control <user>@<host>-<name>` (with
 `--resume <id>` if given), waits for Claude's screen and prints the pane. A tmux
 server it starts runs in a systemd scope of its own (when the user's systemd
 answers), so it outlives a restart of the Remote Control service it was started from; a server

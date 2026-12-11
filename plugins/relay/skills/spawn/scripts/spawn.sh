@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 # Open a detached tmux session in a folder and start Claude with Remote Control.
 # The session is named after the folder's basename, or --name; in the Claude app, the
-# Remote Control session is <prefix>-<that name>.
+# Remote Control session is <user>@<host>-<that name>.
 #
 #   spawn.sh lookup <word-or-path>  Resolve a folder: a path as given, else z, else find.
 #   spawn.sh find <word>            Find folders named exactly <word> under $HOME.
@@ -249,9 +249,10 @@ command_start() {
       "Nothing started. Rerun with --name <other-name>."
   fi
 
-  # Remote Control names its own sessions <prefix>-<generated>: the same form, with its
-  # prefix variable or <user>@<host>, shows whose session it is in the app.
-  remote_control_name="${CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX:-$(id -un)@$(hostname -s)}-$name"
+  # Remote Control names its own sessions <prefix>-<generated>; this form, with the prefix
+  # <user>@<host>, shows whose session it is in the app. Remote Control's prefix variable
+  # is not read: it may differ in the tmux shell, and is never checked.
+  remote_control_name="$(id -un)@$(hostname -s)-$name"
   # Interactive shell first, so bashrc (mise, direnv) loads before claude runs.
   new_tmux_session "$name" "$dir"
   tmux send-keys -t "=$name:" -l "claude --remote-control $(printf '%q' "$remote_control_name")${resume_id:+ --resume $resume_id}"

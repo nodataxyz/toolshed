@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # spawn start, scratch and revive list work for a user with no tmux server running: no
 # socket at all, then the stale socket a crashed server leaves; spawn names the Remote
-# Control session <user>@<host>-<name> when no prefix is set. Runs against a private tmux socket folder and
+# Control session <user>@<host>-<name>, whatever Remote Control's prefix variable. Runs against a private tmux socket folder and
 # HOME, with a stub claude that shows Remote Control as active and records its arguments,
 # so it never reaches the caller's tmux server, sessions or Claude.
 #
@@ -28,7 +28,7 @@ remove_sandbox() {
 trap remove_sandbox EXIT
 
 unset TMUX # set inside tmux, it would point tmux at the caller's server
-unset CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX # the caller's would change the names
+export CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=ignored # spawn must not read it
 export TMUX_TMPDIR=$sandbox/tmux HOME=$sandbox/home XDG_CONFIG_HOME=$sandbox/home/.config
 export SHELL=/bin/bash PATH=$sandbox/bin:$PATH
 mkdir -p "$TMUX_TMPDIR" "$HOME" "$sandbox/bin" "$sandbox/project" "$sandbox/other"
