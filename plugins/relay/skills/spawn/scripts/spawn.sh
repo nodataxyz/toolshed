@@ -1,5 +1,5 @@
 #!/bin/bash
-set -euo pipefail
+set -Eeuo pipefail
 
 # Open a detached tmux session in a folder and start Claude with Remote Control.
 # The session and the Remote Control name are both the folder's basename, or --name.
@@ -7,6 +7,7 @@ set -euo pipefail
 #   spawn.sh lookup <word-or-path>  Resolve a folder: a path as given, else z, else find.
 #   spawn.sh find <word>            Find folders named exactly <word> under $HOME.
 #   spawn.sh name <dir>             Print the session name start gives <dir>.
+#   spawn.sh sessions               Print "<start folder><TAB><name>" per tmux session.
 #   spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>]
 #                                   Create the session, start Claude (resuming that
 #                                   conversation if given), print the pane.
@@ -15,9 +16,14 @@ set -euo pipefail
 # path, z or find. The caller approves z and find results before start.
 #
 # start warns and starts nothing when a tmux session is already open in <dir>
-# (EXIT_FOLDER_OPEN; --name skips this check) or the name is taken
-# (EXIT_NAME_TAKEN). On Claude's "trust this folder?" prompt: without --trust,
-# stops the new session (EXIT_UNTRUSTED); with --trust, answers "Yes".
+# (EXIT_FOLDER_OPEN; --name skips this check; no tmux server running means none is)
+# or the name is taken (EXIT_NAME_TAKEN). On Claude's "trust this folder?" prompt:
+# without --trust, stops the new session (EXIT_UNTRUSTED); with --trust, answers "Yes".
+
+# Name the command errexit stops on, so the script never exits without a message; once,
+# in the main shell (a failing command substitution is reported by its caller's line).
+# x="$(f)" where f can die takes "|| exit", so die's message is not followed by this one.
+trap '((BASH_SUBSHELL == 0)) && echo "spawn: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 # Depth and pruned names for find: hidden dirs and tool-managed or build trees.
 FIND_MAX_DEPTH=5
@@ -99,7 +105,7 @@ command_lookup() {
     if [[ "$query" == \~ || "$query" == \~/* ]]; then
       query="$HOME${query#\~}"
     fi
-    dir="$(resolve_dir "$query")"
+    dir="$(resolve_dir "$query")" || exit
     printf 'path\t%s\n' "$dir"
     return
   fi
@@ -152,12 +158,22 @@ warn_and_exit() {
   exit "$code"
 }
 
+# Run tmux listing command <args>: print its output, nothing when no tmux server runs
+# (no socket, or a stale one), and die with tmux's message on any other failure: an
+# empty list read as "no session" would skip the folder check, or revive's states.
+tmux_list() {
+  local error
+  { error="$(tmux "$@" 2>&1 >&3 3>&-)"; } 3>&1 && return
+  [[ "$error" == "no server running on "* ||
+    "$error" == "error connecting to "*" (No such file or directory)" ]] && return
+  die "tmux $1 failed: $error"
+}
+
 # Print one line per tmux pane whose session started in <dir> or which is now in it.
 list_panes_in_folder() {
   local dir="$1" target session_path pane_path command
-  tmux list-panes -a -F \
-    $'#{session_name}:#{window_index}.#{pane_index}\t#{session_path}\t#{pane_current_path}\t#{pane_current_command}' \
-    2>/dev/null |
+  tmux_list list-panes -a -F \
+    $'#{session_name}:#{window_index}.#{pane_index}\t#{session_path}\t#{pane_current_path}\t#{pane_current_command}' |
     while IFS=$'\t' read -r target session_path pane_path command; do
       if [[ "$session_path" == "$dir" || "$pane_path" == "$dir" ]]; then
         echo "  $target in $pane_path (session started in $session_path), running $command"
@@ -194,7 +210,7 @@ session_name_for() {
 
 command_start() {
   local dir name="" resume_id="" screen panes is_trust_allowed=false
-  dir="$(resolve_dir "$1")"
+  dir="$(resolve_dir "$1")" || exit
   shift
   while (($# > 0)); do
     case "$1" in
@@ -220,7 +236,7 @@ command_start() {
   # An explicit --name means a second session in the folder is deliberate.
   if [[ -z "$name" ]]; then
     name="$(session_name_for "$dir")"
-    panes="$(list_panes_in_folder "$dir")"
+    panes="$(list_panes_in_folder "$dir")" || exit
     if [[ -n "$panes" ]]; then
       warn_and_exit "$EXIT_FOLDER_OPEN" "a tmux session is already open in $dir:"$'\n'"$panes"$'\n'"Nothing started. Attach to it, or rerun with --name <name> for another session."
     fi
@@ -261,12 +277,13 @@ command_start() {
   echo "Attach: tmux attach -t $name"
 }
 
-usage="usage: spawn.sh lookup|find|name <arg> | spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>]"
-[[ $# -ge 2 ]] || die "$usage"
+usage="usage: spawn.sh lookup|find|name <arg> | spawn.sh sessions | spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>]"
+[[ $# -ge 1 ]] || die "$usage"
 case "$1" in
   lookup) [[ $# -eq 2 ]] || die "$usage"; command_lookup "$2" ;;
   find) [[ $# -eq 2 ]] || die "$usage"; command_find "$2" ;;
   name) [[ $# -eq 2 ]] || die "$usage"; session_name_for "$2" ;;
-  start) shift; command_start "$@" ;;
-  *) die "unknown command: $1 (lookup, find, name or start)" ;;
+  sessions) [[ $# -eq 1 ]] || die "$usage"; tmux_list list-sessions -F $'#{session_path}\t#{session_name}' ;;
+  start) [[ $# -ge 2 ]] || die "$usage"; shift; command_start "$@" ;;
+  *) die "unknown command: $1 (lookup, find, name, sessions or start)" ;;
 esac

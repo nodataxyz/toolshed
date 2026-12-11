@@ -11,7 +11,11 @@
 # A stopped session is the newest transcript (~/.claude/projects/*/<id>.jsonl) of a
 # folder that runs no claude, with a bridge-session record (Remote Control, interactive;
 # the Remote Control server's own sessions have none).
-set -euo pipefail
+set -Eeuo pipefail
+# Name the command errexit stops on, so the script never exits without a message; once,
+# in the main shell (a failing command substitution is reported by its caller's line).
+# x=$(f) where f can die takes "|| exit", so die's message is not followed by this one.
+trap '((BASH_SUBSHELL == 0)) && echo "revive: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 readonly PROJECTS_DIR=$HOME/.claude/projects
 readonly DEFAULT_DAYS=3
@@ -33,12 +37,6 @@ live_folders() {
   for pid in $(claude_pids); do readlink "/proc/$pid/cwd" 2>/dev/null || true; done | sort -u
 }
 
-# Prints the tmux session whose start folder is <dir> (the first if several), or nothing.
-tmux_session_in() {
-  tmux list-sessions -F '#{session_path}	#{session_name}' 2>/dev/null |
-    awk -F'\t' -v folder="$1" '$1 == folder { print $2; exit }'
-}
-
 # Succeeds when every pane of tmux session <name> runs a shell.
 is_idle() {
   local command
@@ -48,10 +46,16 @@ is_idle() {
 }
 
 command_list() {
-  local days=${1:-$DEFAULT_DAYS} modified transcript folder id name state live
-  local -A seen
+  local days=${1:-$DEFAULT_DAYS} modified transcript folder id name state live sessions
+  local -A seen session_in
   [[ $days =~ ^[1-9][0-9]*$ ]] || die "days must be a whole number, 1 or more"
   live=$(live_folders)
+  # The tmux session started in each folder, the first if several; spawn prints the
+  # sessions (none when no tmux server runs) or says why it cannot.
+  sessions=$("$spawn_script" sessions) || exit
+  while IFS=$'\t' read -r folder name; do
+    if [[ -n $folder && ! -v session_in[$folder] ]]; then session_in[$folder]=$name; fi
+  done <<<"$sessions"
   while IFS=$'\t' read -r modified transcript; do
     folder=$(grep -m1 -o '"cwd":"[^"]*"' "$transcript" | cut -d'"' -f4) || continue
     [[ -n $folder && -d $folder && ! -v seen[$folder] ]] || continue
@@ -60,7 +64,7 @@ command_list() {
     grep -q '"type":"bridge-session"' "$transcript" || continue
     seen[$folder]=1   # newest first: older transcripts of the folder are skipped
     id=$(basename "$transcript" .jsonl)
-    name=$(tmux_session_in "$folder")
+    name=${session_in[$folder]:-}
     if [[ -z $name ]]; then
       name=$("$spawn_script" name "$folder") state=gone
     elif is_idle "$name"; then state=shell
