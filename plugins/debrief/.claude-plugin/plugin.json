@@ -1,6 +1,6 @@
 {
   "name": "debrief",
-  "description": "Report what was done on this machine over a period, from git, GitHub events and Claude Code transcripts: for the current session, repository or the whole machine, with the Claude sessions running now.",
+  "description": "Report what was done on this machine over a period, from git, GitHub events and Claude Code transcripts: for the current session, repository or the whole machine, with the Claude sessions running now; and what waits on the user (reviews, merges, TODO questions and actions).",
   "author": { "name": "nodataxyz" },
   "repository": "https://github.com/nodataxyz/toolshed",
   "license": "MIT"

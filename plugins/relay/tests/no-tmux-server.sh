@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # spawn start, scratch and revive list work for a user with no tmux server running: no
-# socket at all, then the stale socket a crashed server leaves. Runs against a private
-# tmux socket folder and HOME, with a stub claude that shows Remote Control as active,
+# socket at all, then the stale socket a crashed server leaves; spawn names the Remote
+# Control session <user>@<host>-<name>, whatever Remote Control's prefix variable. Runs against a private tmux socket folder and
+# HOME, with a stub claude that shows Remote Control as active and records its arguments,
 # so it never reaches the caller's tmux server, sessions or Claude.
 #
 #   plugins/relay/tests/no-tmux-server.sh     Prints each check; exit 1 on a failure.
@@ -13,6 +14,10 @@ readonly scratch_script=$skills/scratch/scripts/scratch.sh
 readonly revive_script=$skills/revive/scripts/revive.sh
 # Exit code spawn.sh gives when a tmux session is already open in the folder.
 readonly EXIT_FOLDER_OPEN=4
+# Prefix of the Remote Control names spawn gives, as Remote Control joins its own.
+remote_control_prefix=$(id -un)@$(hostname -s)-
+readonly remote_control_prefix
+readonly resume_id=11111111-1111-4111-8111-111111111111
 
 sandbox=$(mktemp -d)
 readonly sandbox
@@ -23,11 +28,13 @@ remove_sandbox() {
 trap remove_sandbox EXIT
 
 unset TMUX # set inside tmux, it would point tmux at the caller's server
+export CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=ignored # spawn must not read it
 export TMUX_TMPDIR=$sandbox/tmux HOME=$sandbox/home XDG_CONFIG_HOME=$sandbox/home/.config
 export SHELL=/bin/bash PATH=$sandbox/bin:$PATH
 mkdir -p "$TMUX_TMPDIR" "$HOME" "$sandbox/bin" "$sandbox/project" "$sandbox/other"
 cat >"$sandbox/bin/claude" <<'STUB'
 #!/bin/sh
+echo "$*" >>"$HOME/claude-arguments"
 echo 'remote-control is active'
 exec sleep 300
 STUB
@@ -53,10 +60,15 @@ if tmux list-sessions &>/dev/null; then
   exit 1
 fi
 
-check "spawn start, no tmux server" 0 "Session 'project' started" \
+check "spawn start, no tmux server" 0 \
+  "Session 'project' started in $sandbox/project, in the Claude app as '${remote_control_prefix}project'" \
   "$spawn_script" start "$sandbox/project" --trust
 check "spawn start, session already open in the folder" "$EXIT_FOLDER_OPEN" \
   "already open in $sandbox/project" "$spawn_script" start "$sandbox/project"
+check "spawn start --name --resume" 0 "Session 'second' started" \
+  "$spawn_script" start "$sandbox/project" --name second --resume "$resume_id"
+check "claude got the Remote Control name and --resume" 0 \
+  "--remote-control ${remote_control_prefix}second --resume $resume_id" tail -n 1 "$HOME/claude-arguments"
 tmux kill-server 2>/dev/null || true
 
 check "scratch, no tmux server" 0 "Session 'topic' started" "$scratch_script" topic

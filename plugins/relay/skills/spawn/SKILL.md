@@ -1,6 +1,6 @@
 ---
 name: spawn
-description: Open a detached tmux session in a folder and start Claude with Remote Control there, so it can be driven from claude.ai/code or the phone. The session is named after the folder unless --name is given. Takes a path or a single word resolved like `j` (z frecency, user approves the match; else find under ~). Use when the user asks to spawn, open or start a remote Claude session or tmux session in a folder.
+description: Open a detached tmux session in a folder and start Claude with Remote Control there, so it can be driven from claude.ai/code or the phone. The session is named after the folder unless --name is given; in the Claude app it shows as `<user>@<host>-<name>`, in the form of Remote Control's own names. Takes a path or a single word resolved like `j` (z frecency, user approves the match; else find under ~). Use when the user asks to spawn, open or start a remote Claude session or tmux session in a folder.
 argument-hint: <word-or-path> [--trust] [--name <name>] [--resume <session-id>]
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/spawn.sh *)
 ---
@@ -10,7 +10,7 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/spawn.sh *)
 Argument: one folder word (`graph`) or a path (`~/GitHub/x/y`, `./sub`), plus
 optional flags, passed to `start` only:
 - `--trust`: answer Claude's "trust this folder?" prompt with "Yes".
-- `--name <name>`: session and Remote Control name instead of the folder's;
+- `--name <name>`: session name instead of the folder's;
   also means another session in an already open folder is deliberate.
 - `--resume <session-id>`: continue that conversation instead of a new one (revive
   passes it).
@@ -47,10 +47,10 @@ ${CLAUDE_SKILL_DIR}/scripts/spawn.sh start '<dir>' [--trust] [--name '<name>'] [
 ```
 
 It names the session (folder name, or `--name`), starts an interactive shell there
-(so mise and direnv load), types `claude --remote-control <name>` (with `--resume
-<id>` if given), waits for Claude's screen and prints the pane. A tmux server it
-starts runs in a systemd scope of its own (when the user's systemd answers), so it
-outlives a restart of the Remote Control service it was started from; a server
+(so mise and direnv load), types `claude --remote-control <user>@<host>-<name>` (with
+`--resume <id>` if given), waits for Claude's screen and prints the pane. A tmux
+server it starts runs in a systemd scope of its own (when the user's systemd
+answers), so it outlives a restart of the Remote Control service it was started from; a server
 already running keeps its unit, and spawn warns when that is the caller's.
 
 Warnings (exit code → what to relay; existing sessions are never touched):

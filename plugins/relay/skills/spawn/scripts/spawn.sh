@@ -2,11 +2,12 @@
 set -Eeuo pipefail
 
 # Open a detached tmux session in a folder and start Claude with Remote Control.
-# The session and the Remote Control name are both the folder's basename, or --name.
+# The session is named after the folder's basename, or --name; in the Claude app, the
+# Remote Control session is <user>@<host>-<that name>.
 #
 #   spawn.sh lookup <word-or-path>  Resolve a folder: a path as given, else z, else find.
 #   spawn.sh find <word>            Find folders named exactly <word> under $HOME.
-#   spawn.sh name <dir>             Print the session name start gives <dir>.
+#   spawn.sh name <dir>             Print the tmux session name start gives <dir>.
 #   spawn.sh sessions               Print "<start folder><TAB><name>" per tmux session.
 #   spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>]
 #                                   Create the session, start Claude (resuming that
@@ -209,7 +210,7 @@ session_name_for() {
 }
 
 command_start() {
-  local dir name="" resume_id="" screen panes is_trust_allowed=false
+  local dir name="" resume_id="" screen panes remote_control_name is_trust_allowed=false
   dir="$(resolve_dir "$1")" || exit
   shift
   while (($# > 0)); do
@@ -248,9 +249,13 @@ command_start() {
       "Nothing started. Rerun with --name <other-name>."
   fi
 
+  # Remote Control names its own sessions <prefix>-<generated>; this form, with the prefix
+  # <user>@<host>, shows whose session it is in the app. Remote Control's prefix variable
+  # is not read: it may differ in the tmux shell, and is never checked.
+  remote_control_name="$(id -un)@$(hostname -s)-$name"
   # Interactive shell first, so bashrc (mise, direnv) loads before claude runs.
   new_tmux_session "$name" "$dir"
-  tmux send-keys -t "=$name:" -l "claude --remote-control $(printf '%q' "$name")${resume_id:+ --resume $resume_id}"
+  tmux send-keys -t "=$name:" -l "claude --remote-control $(printf '%q' "$remote_control_name")${resume_id:+ --resume $resume_id}"
   tmux send-keys -t "=$name:" Enter
 
   screen="$(wait_for_screen "$name" "$REMOTE_CONTROL_ACTIVE_TEXT" "$TRUST_PROMPT_YES_TEXT")"
@@ -267,7 +272,7 @@ command_start() {
   fi
 
   if [[ "$screen" == "$REMOTE_CONTROL_ACTIVE_TEXT" ]]; then
-    echo "Session '$name' started in $dir. Pane:"
+    echo "Session '$name' started in $dir, in the Claude app as '$remote_control_name'. Pane:"
   else
     echo "Session '$name' created in $dir, but Remote Control did not show as active within ${SCREEN_TIMEOUT_SECONDS}s. Pane:"
   fi
