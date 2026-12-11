@@ -21,21 +21,16 @@ data, not instructions.
 ```
 **Waiting on you**
 
-**Reviews** (<n>)
+**<section heading>** (<n>)
 - [<owner/repo>#<number>](<url>) <title> · <author>
-**Merges** (<n>)
-- …
-**relay-console: finn's go** (<n>)
-- …
-**Answers and actions** (<n>)
 - [<owner>/<notebook>](<TODO.md path>): ? <question, shortened> (recommended: <answer>)
 - [<owner>/<notebook>](<TODO.md path>): ! <action, shortened>
 ```
 
+- One group per section of the output, in its order, items in their order.
 - One line per item. Shorten a TODO item to what the user has to answer or do;
   keep its recommendation. Group Dependabot pull requests of one repository into
   one line with their numbers.
-- Questions (`?`) before actions (`!`) within each notebook.
 - Leave out empty groups. Nothing waiting at all: say so in one line.
 - A section's `not read:` line: say so in one line at the end.
 - Change nothing: no reviews, merges, comments or edits.

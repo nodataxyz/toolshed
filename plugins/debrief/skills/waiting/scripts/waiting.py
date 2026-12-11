@@ -6,17 +6,16 @@ Usage: waiting.py
 Sources, read-only:
   - GitHub, through `gh`, in the repositories of OWNERS only:
       - open pull requests, not drafts, with the user's review requested;
-      - open pull requests, not drafts, approved and not into a development
-        branch (DEVELOPMENT_BRANCHES): the agents merge their own there, so
-        the rest wait for the user's merge;
+      - open pull requests, not drafts, approved and not into `staging`: the
+        agents merge their own there, so the rest wait for the user's merge;
       - every open pull request of CONSOLE_REPOSITORY: it runs once the user
         gives finn the go.
     A pull request is listed once, in the first of these groups it falls in.
   - The `You` items of each TODO.md managed by memo's `todo`, in the OWNERS'
-    notebook stores (~/GitHub/<owner>/notebooks/<notebook>/TODO.md); ticked
-    items are left out: the user has answered them.
+    notebook stores (~/GitHub/<owner>/notebooks/<notebook>/TODO.md),
+    questions first; ticked items are left out: the user has answered them.
 
-Prints one section per source, one line per item. A GitHub failure is printed
+Prints one section per group, one line per item. A GitHub failure is printed
 in its section instead of stopping the rest.
 Exit codes: 0 done, 64 usage.
 """
@@ -24,56 +23,40 @@ Exit codes: 0 done, 64 usage.
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-# Owners whose repositories and notebooks are read; every other owner (the
-# user's own, dixie6502, citiveto) is never read.
+# Owners whose repositories and notebooks are read; no other is.
 OWNERS = ("nodataxyz", "polygonteam")
-# The user's GitHub login.
+# The user's GitHub login (gh runs as the agent's own login, so not @me).
 USER_LOGIN = "alxn0"
 # Repository whose open pull requests wait for the user's go to finn.
 CONSOLE_REPOSITORY = "nodataxyz/relay-console"
-# Branches the agents merge their own approved pull requests into.
-DEVELOPMENT_BRANCHES = ("staging",)
-# First line of a TODO.md managed by memo's todo, and its section for the user.
-TODO_MARKER = "<!-- managed by /todo -->"
-TODO_USER_SECTION = "## You"
 # Most pull requests read per GitHub query.
 SEARCH_LIMIT = 100
-PULL_REQUEST_FIELDS = "number,title,url,isDraft,author,repository"
+# memo's todo.sh owns the TODO.md format; this reads, as its check does: the
+# marker on the first line, "## " sections, "- [ ] " open items under "You",
+# and their detail lines indented by two spaces.
+TODO_MARKER = "<!-- managed by /todo -->"
+TODO_USER_SECTION = "## You"
+TODO_OPEN_ITEM = "- [ ] "
+TODO_DETAIL_INDENT = "  "
 
 
-def run_gh(arguments: list[str]) -> list[dict]:
-    """Run gh with <arguments>, returning its JSON output; raise RuntimeError on failure."""
+def search_pull_requests(*qualifiers: str) -> list[dict]:
+    """Open pull requests matching gh search <qualifiers>; raise RuntimeError on failure."""
     result = subprocess.run(
-        ["gh", *arguments], check=False, capture_output=True, text=True
+        ["gh", "search", "prs", "--state", "open", "--limit", str(SEARCH_LIMIT)]
+        + ["--json", "number,title,url,isDraft,author,repository"]
+        + list(qualifiers),  # last: they may end with "--" and a query
+        check=False,
+        capture_output=True,
+        text=True,
     )
     if result.returncode != 0:
         message = result.stderr.strip().splitlines()
         raise RuntimeError(message[-1] if message else f"gh exited {result.returncode}")
     return json.loads(result.stdout)
-
-
-def search_pull_requests(qualifiers: list[str], query: str = "") -> list[dict]:
-    """Open, non-draft pull requests of OWNERS matching gh search <qualifiers> and <query>."""
-    owners = [argument for owner in OWNERS for argument in ("--owner", owner)]
-    found = run_gh(
-        ["search", "prs", *owners, "--state", "open", *qualifiers]
-        + ["--json", PULL_REQUEST_FIELDS, "--limit", str(SEARCH_LIMIT)]
-        + (["--", query] if query else [])
-    )
-    return [pull_request for pull_request in found if not pull_request["isDraft"]]
-
-
-def list_console_pull_requests() -> list[dict]:
-    """Every open pull request of CONSOLE_REPOSITORY, drafts included."""
-    found = run_gh(
-        ["pr", "list", "--repo", CONSOLE_REPOSITORY, "--state", "open"]
-        + ["--json", "number,title,url,isDraft,author", "--limit", str(SEARCH_LIMIT)]
-    )
-    for pull_request in found:
-        pull_request["repository"] = {"nameWithOwner": CONSOLE_REPOSITORY}
-    return found
 
 
 def format_pull_request(pull_request: dict) -> str:
@@ -88,61 +71,62 @@ def format_pull_request(pull_request: dict) -> str:
 
 def collect_pull_request_sections() -> list[str]:
     """The three pull request sections, each pull request in the first that holds it."""
-    not_into_development = " ".join(
-        f"-base:{branch}" for branch in DEVELOPMENT_BRANCHES
-    )
+    owners = [argument for owner in OWNERS for argument in ("--owner", owner)]
     groups = [
         (
             f"## Review requested from {USER_LOGIN}",
-            lambda: search_pull_requests(["--review-requested", USER_LOGIN]),
+            [*owners, "--draft=false", "--review-requested", USER_LOGIN],
         ),
         (
             "## Approved, waiting for your merge",
-            lambda: search_pull_requests(
-                ["--review", "approved"], not_into_development
-            ),
+            [*owners, "--draft=false", "--review", "approved", "--", "-base:staging"],
         ),
         (
             f"## {CONSOLE_REPOSITORY}, waiting for your go to finn",
-            list_console_pull_requests,
+            ["--repo", CONSOLE_REPOSITORY],
         ),
     ]
     listed_urls: set[str] = set()
     lines: list[str] = []
-    for heading, read_group in groups:
-        lines.append(heading)
-        try:
-            pull_requests = read_group()
-        except (RuntimeError, OSError, json.JSONDecodeError) as error:
-            lines.append(f"- not read: {error}")
-            continue
-        for pull_request in pull_requests:
-            if pull_request["url"] not in listed_urls:
-                listed_urls.add(pull_request["url"])
-                lines.append(format_pull_request(pull_request))
+    with ThreadPoolExecutor(max_workers=len(groups)) as pool:
+        searches = [
+            (heading, pool.submit(search_pull_requests, *qualifiers))
+            for heading, qualifiers in groups
+        ]
+        for heading, search in searches:
+            lines.append(heading)
+            try:
+                pull_requests = search.result()
+            except (RuntimeError, OSError, json.JSONDecodeError) as error:
+                lines.append(f"- not read: {error}")
+                continue
+            for pull_request in pull_requests:
+                if pull_request["url"] not in listed_urls:
+                    listed_urls.add(pull_request["url"])
+                    lines.append(format_pull_request(pull_request))
     return lines
 
 
 def read_user_items(todo_file: Path) -> list[str]:
-    """The open items of <todo_file>'s You section, each folded onto one line."""
+    """The open items of <todo_file>'s You section, each on one line, questions first."""
     lines = todo_file.read_text(encoding="utf-8").splitlines()
     if not lines or lines[0] != TODO_MARKER:
         return []
     items: list[str] = []
     is_in_user_section = is_in_open_item = False
     for line in lines[1:]:
-        if line.startswith("#"):
-            is_in_user_section = line.strip() == TODO_USER_SECTION
+        if line.startswith("## "):
+            is_in_user_section = line.rstrip() == TODO_USER_SECTION
             is_in_open_item = False
         elif not is_in_user_section:
             continue
         elif line.startswith("- ["):
-            is_in_open_item = line.startswith("- [ ] ")
+            is_in_open_item = line.startswith(TODO_OPEN_ITEM)
             if is_in_open_item:
-                items.append(line.removeprefix("- [ ] ").strip())
-        elif is_in_open_item and line.startswith(" ") and line.strip():
+                items.append(line.removeprefix(TODO_OPEN_ITEM).strip())
+        elif is_in_open_item and line.startswith(TODO_DETAIL_INDENT) and line.strip():
             items[-1] += " " + line.strip()
-    return items
+    return sorted(items, key=lambda item: not item.startswith("?"))
 
 
 def collect_todo_section() -> list[str]:

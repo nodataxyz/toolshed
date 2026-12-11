@@ -23,10 +23,10 @@ cat >"$store/project/TODO.md" <<'TODO'
 # TODO
 
 ## You
-- [ ] ? A question for the user,
-      folded onto one line. Recommended: yes.
-- [x] ! An action the user ticked.
 - [ ] ! An action only the user can do.
+- [x] ! An action the user ticked.
+- [ ] ? A question for the user,
+  folded onto one line. Recommended: yes.
 
 ## Now
 - [ ] The agent's own item.
@@ -59,7 +59,7 @@ check "exit 0" test "$code" -eq 0
 check "managed notebook listed" contains "### nodataxyz/project · $store/project/TODO.md"
 check "open item folded onto one line" \
   contains "- ? A question for the user, folded onto one line. Recommended: yes."
-check "second open item" contains "- ! An action only the user can do."
+check "questions before actions" contains $'- ? A question for the user, folded onto one line. Recommended: yes.\n- ! An action only the user can do.'
 check "ticked item left out" lacks "ticked"
 check "other sections left out" lacks "agent's own item"
 check "unmanaged TODO.md left out" lacks "unmanaged"
