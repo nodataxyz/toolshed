@@ -33,12 +33,17 @@ FIND_PRUNED_NAMES=('.*' node_modules go R target)
 SCREEN_TIMEOUT_SECONDS=20
 # Seconds between two reads of the pane while waiting for a screen.
 SCREEN_POLL_SECONDS=0.5
+# Seconds between two keys on the trust prompt: time for Claude to redraw it.
+TRUST_KEY_INTERVAL_SECONDS=1
 # Characters allowed in a session name: tmux forbids . and :, and a leading -
 # would make claude read the name as an option.
 SESSION_NAME_CHARS='A-Za-z0-9_-'
 # Screen text Claude Code (v2.1) shows once Remote Control runs, and on the trust prompt.
 REMOTE_CONTROL_ACTIVE_TEXT='remote-control is active'
 TRUST_PROMPT_YES_TEXT='Yes, I trust this folder'
+TRUST_PROMPT_NO_TEXT='No, exit'
+# Cursor Claude shows before the selected option.
+SELECTED_OPTION_MARK='❯ '
 EXIT_UNTRUSTED=3
 EXIT_FOLDER_OPEN=4
 EXIT_NAME_TAKEN=5
@@ -139,16 +144,30 @@ wait_for_screen() {
   done
 }
 
-# Select "Yes" on the trust prompt (the default is "No, exit") and confirm,
-# only once the cursor is verifiably on "Yes".
+# Answer "Yes" on the trust prompt (the default is "No, exit"): Down while "No" is
+# selected, Enter while "Yes" is, until the prompt is gone. Claude can drop a key sent
+# while the prompt starts, or redraw it with "No" selected again. Enter goes once until
+# "No" shows again: a second one could answer the dialog Claude shows next.
 accept_trust_prompt() {
-  local name="$1"
-  tmux send-keys -t "=$name:" Down
-  if [[ -z "$(wait_for_screen "$name" "❯ $TRUST_PROMPT_YES_TEXT")" ]]; then
-    tmux kill-session -t "=$name"
-    die "could not select '$TRUST_PROMPT_YES_TEXT' on the trust prompt; session '$name' stopped"
-  fi
-  tmux send-keys -t "=$name:" Enter
+  local name="$1" deadline=$((SECONDS + SCREEN_TIMEOUT_SECONDS)) pane is_enter_sent=false
+  while ((SECONDS < deadline)); do
+    pane="$(pane_text "$name")"
+    if [[ "$pane" != *"$TRUST_PROMPT_YES_TEXT"* ]]; then
+      return
+    elif [[ "$pane" == *"$SELECTED_OPTION_MARK$TRUST_PROMPT_YES_TEXT"* ]]; then
+      if [[ "$is_enter_sent" == false ]]; then
+        tmux send-keys -t "=$name:" Enter
+        is_enter_sent=true
+      fi
+    elif [[ "$pane" == *"$SELECTED_OPTION_MARK$TRUST_PROMPT_NO_TEXT"* ]]; then
+      tmux send-keys -t "=$name:" Down
+      is_enter_sent=false
+    fi
+    sleep "$TRUST_KEY_INTERVAL_SECONDS"
+  done
+  tmux kill-session -t "=$name"
+  die "could not answer '$TRUST_PROMPT_YES_TEXT' on the trust prompt within" \
+    "${SCREEN_TIMEOUT_SECONDS}s; session '$name' stopped"
 }
 
 # Print a warning and exit with <code>.
@@ -266,8 +285,8 @@ command_start() {
         "read, edit and execute access there. Session '$name' stopped." \
         "Review the folder, then rerun with --trust to answer 'Yes' automatically."
     fi
-    echo "Trust prompt answered 'Yes' for $dir (--trust)."
     accept_trust_prompt "$name"
+    echo "Trust prompt answered 'Yes' for $dir (--trust)."
     screen="$(wait_for_screen "$name" "$REMOTE_CONTROL_ACTIVE_TEXT")"
   fi
 
