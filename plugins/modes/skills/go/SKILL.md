@@ -1,6 +1,7 @@
 ---
 description: Finisher for /go — after work is done, simplify the diff, test it end-to-end, code-review it, then deliver it the way the repository takes changes - a push to its default branch, a pull request into it, or a pull request into its development branch. Manual trigger only.
 disable-model-invocation: true
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/workflow.sh)
 ---
 
 ## When to use
@@ -51,7 +52,8 @@ ${CLAUDE_SKILL_DIR}/scripts/workflow.sh
 
 It prints `key=value` lines, each explained at the top of the script: `current_branch`,
 `default_branch`, `development_branch`, `permission`, `default_requires_pr`,
-`open_pull_request`. Exit 1 without a remote named `origin`: commit, push nothing, report.
+`open_pull_request`. Exit 3, no remote named `origin`: commit, push nothing, report. Exit 1
+(origin unreadable: network, credentials): stop and report; push nothing.
 
 Instructions come first: the project's `CLAUDE.md` and what it points to (`CONTRIBUTING.md`,
 a workflow doc), then the user's own `CLAUDE.md` files. Follow what they say about branches,
@@ -65,15 +67,16 @@ Where they say nothing, the first row that matches decides:
 |---|---|
 | `open_pull_request` set | Commit on the current branch and push: the pull request follows. |
 | `permission` READ or TRIAGE | No push: commit on a local branch, report, propose the change. |
-| `development_branch` set | Its name only suggests a development branch: ask the user whether changes go through it. Yes: pull request into it, from a new branch off it; the default branch is then production. No: the rows below. |
+| `development_branch` set | Its name only suggests a development branch: ask the user whether changes go through it. Yes: pull request into it, from a new branch off it; the default branch is then production. No: forget it, and take the rows below. |
 | `default_requires_pr=true` | Pull request into the default branch, from a new branch. |
 | anything else | Ask the user before the first push: push to the default branch, or a pull request into it. Then propose adding the answer to the project's `CLAUDE.md`. |
 
 ### Deliver
 
 - **Branch** — a new one when the delivery says so: short, kebab-case, named after the
-  change, from the freshly fetched base (`origin/<base>`). Uncommitted work moves with
-  `git switch -c`.
+  change. `git switch -c <name>` takes the uncommitted work and any local commits along;
+  then `git fetch` and `git rebase origin/<base>`, so the pull request holds only this
+  change (a conflict, or commits that are not yours: stop and ask).
 - **Commit** — following the git rules in effect (atomic commits, message format, explicit
   paths, `git status` and the staged diff checked first).
 - **Before the push** — the checks those rules require (tests, linters, `pre-commit`,
@@ -83,8 +86,8 @@ Where they say nothing, the first row that matches decides:
   Request the reviews the instructions require.
 - **CI** — if the repository runs checks, watch them (`gh pr checks --watch`) and fix failures.
 
-Never push to a production branch or merge into it, nor open a pull request into it when a
-development branch exists (that is a release); never force-push. Merge your own pull
+Never push to a production branch or merge into it, nor open a pull request into it when
+changes go through a development branch (that is a release); never force-push. Merge your own pull
 request only where the instructions allow it.
 
 ## Output
