@@ -17,36 +17,17 @@ set -euo pipefail
 
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly SKILL_DIR
+readonly REVIEW_SCRIPT=cross-review.sh
+# shellcheck source=SCRIPTDIR/../../../scripts/review-run.sh
+source "$SKILL_DIR/../../scripts/review-run.sh"
 readonly WORK_ROOT=tmp/cross-review
-# Lock files and minified bundles: many tokens, nothing to review.
-readonly PATHSPEC=(. ':(exclude)*.lock' ':(exclude)*package-lock.json'
-  ':(exclude)*pnpm-lock.yaml' ':(exclude)*go.sum' ':(exclude)*.min.*')
 # Fixed diff format, whatever the user's git config (prefixes, colour, external tools).
 readonly DIFF_OPTIONS=(--no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/)
-# The model for every review (Gemini 4 Neon), decided 2026-11-23 (SKILL.md, "Pick the model").
-readonly MODEL=neon
-readonly GITLEAKS_LEAK_EXIT=10
 
-# Prints an error and exits, with code 1 unless given.
-fail() { echo "cross-review.sh: $1" >&2; exit "${2:-1}"; }
 # Prints the usage and exits 64.
 usage() {
   echo "usage: cross-review.sh prepare [<pr-number> | <base>..<head> | <base>...<head>] | cleanup <name>" >&2
   exit 64
-}
-# Fails unless every named command is installed.
-require() {
-  local tool
-  for tool in "$@"; do command -v "$tool" >/dev/null || fail "$tool is not installed"; done
-}
-
-# Removes a run's work folder, worktree included.
-cleanup() {
-  local name=$1 work="$WORK_ROOT/$1"
-  [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || fail "invalid name: $name"
-  if [[ -e $work/tree ]]; then git worktree remove --force "$work/tree" || true; fi
-  rm -rf -- "$work"
-  git worktree prune
 }
 
 # Counts added and removed lines inside hunks, so file headers never count.
@@ -104,16 +85,11 @@ prepare() {
     usage
   fi
 
-  git check-ignore -q "$WORK_ROOT/" || fail "$WORK_ROOT/ is not git-ignored: add tmp/ to .gitignore"
-  mkdir -p "$WORK_ROOT"
-  # A unique folder per run, so two reviews of the same change never clash.
   local work name diff prompt
-  work=$(mktemp -d "$WORK_ROOT/$prefix-XXXXXX")
+  start_run "$WORK_ROOT" "$prefix" work
   name=${work##*/} diff="$work/change.diff" prompt="$work/prompt.md"
-  # shellcheck disable=SC2064  # expand now: $name is local to this function
-  trap "cleanup '$name'" EXIT
 
-  git diff "${DIFF_OPTIONS[@]}" "$range" -- "${PATHSPEC[@]}" >"$diff" || fail "could not diff $range"
+  git diff "${DIFF_OPTIONS[@]}" "$range" -- "${REVIEW_PATHSPEC[@]}" >"$diff" || fail "could not diff $range"
   [[ -s $diff ]] || fail "nothing to review" 3
 
   local fence
@@ -124,30 +100,18 @@ prepare() {
     printf '%s\n' "$fence"
   } >"$prompt"
 
-  # The whole prompt (diff and PR description) is scanned before anything can leave the
-  # machine; --redact keeps any secret out of the output.
-  require gitleaks
-  local status=0
-  gitleaks stdin --no-banner --redact --log-level warn --exit-code "$GITLEAKS_LEAK_EXIT" <"$prompt" >&2 || status=$?
-  ((status != GITLEAKS_LEAK_EXIT)) || fail "gitleaks found a possible secret in the prompt: stop and tell the user" 4
-  ((status == 0)) || fail "gitleaks failed (exit $status)"
-
-  git worktree add -q --detach "$work/tree" "$head"
-
-  local lines
-  lines=$(count_changed_lines "$diff")
-
-  trap - EXIT
+  # The whole prompt: the diff and the PR description.
+  scan_prompt "$prompt"
+  finish_run "$work" "$head"
   printf 'name=%s\ndir=%s\nprompt=%s\nlines=%s\nmodel=%s\nreason=%s\n' \
-    "$name" "$PWD/$work/tree" "$PWD/$prompt" "$lines" "$MODEL" "the default model, whatever the change"
+    "$name" "$PWD/$work/tree" "$PWD/$prompt" "$(count_changed_lines "$diff")" "$REVIEW_MODEL" \
+    "the default model, whatever the change"
 }
 
 (($# >= 1)) || usage
-require git
-repository=$(git rev-parse --show-toplevel 2>/dev/null) || fail "not inside a git repository"
-cd "$repository"
+enter_repository
 case $1 in
   prepare) (($# <= 2)) || usage; prepare "${2:-}" ;;
-  cleanup) (($# == 2)) || usage; cleanup "$2" ;;
+  cleanup) (($# == 2)) || usage; remove_run "$WORK_ROOT" "$2" ;;
   *) usage ;;
 esac
