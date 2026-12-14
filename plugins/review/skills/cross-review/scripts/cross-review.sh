@@ -101,9 +101,11 @@ prepare() {
 
   # The whole prompt: the diff and the PR description.
   scan_prompt "$prompt"
+  local lines
+  lines=$(count_changed_lines "$diff")
   finish_run "$work" "$head"
   printf 'name=%s\ndir=%s\nprompt=%s\nlines=%s\nmodel=%s\nreason=%s\n' \
-    "$name" "$PWD/$work/tree" "$PWD/$prompt" "$(count_changed_lines "$diff")" "$REVIEW_MODEL" \
+    "$name" "$PWD/$work/tree" "$PWD/$prompt" "$lines" "$REVIEW_MODEL" \
     "the default model, whatever the change"
 }
 
