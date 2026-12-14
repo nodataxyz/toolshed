@@ -15,7 +15,8 @@ optional flags, passed to `start` only:
 - `--resume <session-id>`: continue that conversation instead of a new one (revive
   passes it).
 
-Only the user sets these flags. Never add one yourself, not even to retry.
+Only the user sets these flags, or picks them in a question below. Never add one
+yourself, not even to retry.
 No folder → ask the user for one. One folder per call.
 
 ## 1. Resolve the folder
@@ -54,15 +55,35 @@ answers), so it outlives a restart of the Remote Control service it was started 
 already running keeps its unit, and spawn warns when that is the caller's.
 
 Warnings (exit code → what to relay; existing sessions are never touched):
-- 3, trust prompt (folder never opened by Claude): the new session was
-  stopped. Claude would get read, edit and execute access there; review the
-  folder, then rerun `/spawn <argument> --trust`.
-- 4, a tmux session is already open in the folder: nothing started. Relay
-  the listed panes (they show whether `claude` runs there); attach to it, or
-  rerun `/spawn <argument> --name <name>`.
+- 3, trust prompt (folder never opened by Claude; a new worktree is one): the new
+  session was stopped. Claude would get read, edit and execute access there; review
+  the folder, then rerun step 2 with the same flags and `--trust`.
+  With `--trust`, spawn answers "Yes" (retrying until the prompt takes it), or
+  stops the session if the prompt does not go away.
+- 4, a session is already open in the folder: a tmux pane, or a Claude
+  session (the Claude app's included). Nothing started. Relay the list (the panes
+  show whether `claude` runs there). One session per project: if the folder is in a
+  git repository, ask the user with AskUserQuestion: "Use the open session" /
+  "Second session in a new worktree". On the second, ask for a short worktree name
+  (propose one from the task, if known) and see the last section. Otherwise, use
+  the open session.
 - 5, the name is taken: nothing started. Rerun with `--name <other-name>`.
 
 Report from the output, in a few lines:
 - started → give the session URL shown and the attach command.
 - Remote Control not active in time → show the relevant pane lines and the
   attach command.
+
+## Second session in a new worktree
+
+```
+${CLAUDE_SKILL_DIR}/scripts/spawn.sh worktree '<dir>' '<worktree-name>'
+```
+
+It adds a git worktree where Claude puts its own: `.claude/worktrees/<worktree-name>`
+of the repository, on branch `worktree-<worktree-name>` (new from the folder's HEAD,
+unless it exists; a worktree an earlier call left is used as is), and prints its folder; exit 4 if a session
+is open in it. Then run step 2 on that folder with
+`--name '<folder name>-<worktree-name>'` and the user's other flags. A new worktree
+usually shows the trust prompt (exit 3): rerun step 2 the same way, with `--trust`
+once the user says so.

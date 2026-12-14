@@ -34,6 +34,7 @@ export SHELL=/bin/bash PATH=$sandbox/bin:$PATH
 mkdir -p "$TMUX_TMPDIR" "$HOME" "$sandbox/bin" "$sandbox/project" "$sandbox/other"
 cat >"$sandbox/bin/claude" <<'STUB'
 #!/bin/sh
+[ "$*" = 'agents --json' ] && { echo '[]'; exit; }
 echo "$*" >>"$HOME/claude-arguments"
 echo 'remote-control is active'
 exec sleep 300

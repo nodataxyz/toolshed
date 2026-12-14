@@ -9,6 +9,9 @@ set -Eeuo pipefail
 #   spawn.sh find <word>            Find folders named exactly <word> under $HOME.
 #   spawn.sh name <dir>             Print the tmux session name start gives <dir>.
 #   spawn.sh sessions               Print "<start folder><TAB><name>" per tmux session.
+#   spawn.sh claude-sessions        Print "<pid><TAB><folder><TAB><session id><TAB><name>"
+#                                   per running Claude session (claude agents).
+#   spawn.sh worktree <dir> <name>  Add a git worktree for a second session; print it.
 #   spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>]
 #                                   Create the session, start Claude (resuming that
 #                                   conversation if given), print the pane.
@@ -16,9 +19,10 @@ set -Eeuo pipefail
 # lookup/find print one "<source><TAB><dir>" line per candidate, source being
 # path, z or find. The caller approves z and find results before start.
 #
-# start warns and starts nothing when a tmux session is already open in <dir>
-# (EXIT_FOLDER_OPEN; --name skips this check; no tmux server running means none is)
-# or the name is taken (EXIT_NAME_TAKEN). On Claude's "trust this folder?" prompt:
+# start warns and starts nothing when a tmux session or a Claude session (the Claude
+# app's too) is already open in <dir> (EXIT_FOLDER_OPEN; --name skips this check; no
+# tmux server running means no tmux session is) or the name is taken (EXIT_NAME_TAKEN);
+# worktree, when one is open in the worktree. On Claude's "trust this folder?" prompt:
 # without --trust, stops the new session (EXIT_UNTRUSTED); with --trust, answers "Yes".
 
 # Name the command errexit stops on, so the script never exits without a message; once,
@@ -201,6 +205,63 @@ list_panes_in_folder() {
     done
 }
 
+# Print "<pid><TAB><folder><TAB><session id><TAB><name>" per running Claude session, the
+# Claude app's included, as Claude lists them (not Remote Control servers); the folder
+# is the one it started in, its links resolved.
+list_claude_sessions() {
+  local sessions pid folder id session_name
+  command -v jq >/dev/null || die "jq is not installed: it reads 'claude agents --json'"
+  sessions="$(claude agents --json)" || die "claude agents --json failed"
+  jq -r '.[] | [.pid, .cwd, .sessionId, .name] | @tsv' <<<"$sessions" |
+    while IFS=$'\t' read -r pid folder id session_name; do
+      printf '%s\t%s\t%s\t%s\n' "$pid" "$(realpath -m -- "$folder")" "$id" "$session_name"
+    done
+}
+
+# Exit with EXIT_FOLDER_OPEN, listing them, if tmux or Claude sessions are open in <dir>.
+exit_if_folder_open() {
+  local dir="$1" panes sessions pid folder id session_name
+  panes="$(list_panes_in_folder "$dir")" || exit
+  sessions="$(list_claude_sessions)" || exit
+  while IFS=$'\t' read -r pid folder id session_name; do
+    [[ "$folder" == "$dir" ]] && panes+=$'\n'"  Claude session '$session_name', pid $pid, id $id"
+  done <<<"$sessions"
+  if [[ -n "${panes#$'\n'}" ]]; then
+    warn_and_exit "$EXIT_FOLDER_OPEN" "a session is already open in $dir:"$'\n'"${panes#$'\n'}"$'\n'"Nothing started. Use it, or start a second session in a new worktree (spawn.sh worktree)."
+  fi
+}
+
+# Add worktree <name> for a second session in <dir>'s repository where Claude puts its
+# own: .claude/worktrees/<name> of the main worktree, on branch worktree-<name> (new,
+# from <dir>'s HEAD, unless it exists). Not Claude's --worktree: it refuses a folder
+# trusted only through a parent folder, as the Claude app's sessions are. A worktree an
+# earlier call left (its start stopped at the trust prompt) is used as is, unless a
+# session is open in it. Prints the worktree's folder.
+command_worktree() {
+  local dir worktrees main_dir worktree_dir name="$2" branch="worktree-$2"
+  dir="$(resolve_dir "$1")" || exit
+  require_session_name "worktree name" "$name"
+  worktrees="$(git -C "$dir" worktree list --porcelain 2>/dev/null)" ||
+    die "$dir is not in a git repository"
+  main_dir="$(sed -n '1s/^worktree //p' <<<"$worktrees")"
+  worktree_dir="$main_dir/.claude/worktrees/$name"
+  if grep -qxF "worktree $worktree_dir" <<<"$worktrees"; then
+    exit_if_folder_open "$worktree_dir"
+    echo "Worktree $worktree_dir exists: used as is." >&2
+  elif [[ -e "$worktree_dir" ]]; then
+    die "$worktree_dir exists and is not a worktree of $main_dir"
+  elif git -C "$dir" show-ref --verify --quiet "refs/heads/$branch"; then
+    git -C "$dir" worktree add --quiet "$worktree_dir" "$branch" >&2 ||
+      die "could not add worktree $worktree_dir on branch $branch (above)"
+    echo "Worktree $worktree_dir added, on existing branch $branch." >&2
+  else
+    git -C "$dir" worktree add --quiet -b "$branch" "$worktree_dir" HEAD >&2 ||
+      die "could not add worktree $worktree_dir (above)"
+    echo "Worktree $worktree_dir added, on new branch $branch." >&2
+  fi
+  echo "$worktree_dir"
+}
+
 # Create detached tmux session <name> in <dir>, a new tmux server in its own systemd scope.
 # Started from the Remote Control service, a server would otherwise join its unit and die
 # with it on a restart or a crash; a server already running keeps its unit (warned).
@@ -228,8 +289,14 @@ session_name_for() {
   printf '%s\n' "${name/#-/_}"
 }
 
+# Die unless <value> is a valid <label>: tmux and claude read the name as given.
+require_session_name() {
+  [[ "$2" =~ ^[$SESSION_NAME_CHARS]+$ && "$2" != -* ]] ||
+    die "invalid $1: '$2' (letters, digits, _ - only, not starting with -)"
+}
+
 command_start() {
-  local dir name="" resume_id="" screen panes remote_control_name is_trust_allowed=false
+  local dir name="" resume_id="" screen remote_control_name is_trust_allowed=false
   dir="$(resolve_dir "$1")" || exit
   shift
   while (($# > 0)); do
@@ -237,8 +304,7 @@ command_start() {
       --trust) is_trust_allowed=true ;;
       --name)
         [[ $# -ge 2 ]] || die "--name needs a value"
-        [[ "$2" =~ ^[$SESSION_NAME_CHARS]+$ && "$2" != -* ]] ||
-          die "invalid name: '$2' (letters, digits, _ - only, not starting with -)"
+        require_session_name name "$2"
         name="$2"
         shift
         ;;
@@ -256,10 +322,7 @@ command_start() {
   # An explicit --name means a second session in the folder is deliberate.
   if [[ -z "$name" ]]; then
     name="$(session_name_for "$dir")"
-    panes="$(list_panes_in_folder "$dir")" || exit
-    if [[ -n "$panes" ]]; then
-      warn_and_exit "$EXIT_FOLDER_OPEN" "a tmux session is already open in $dir:"$'\n'"$panes"$'\n'"Nothing started. Attach to it, or rerun with --name <name> for another session."
-    fi
+    exit_if_folder_open "$dir"
   fi
 
   if tmux has-session -t "=$name" 2>/dev/null; then
@@ -301,13 +364,15 @@ command_start() {
   echo "Attach: tmux attach -t $name"
 }
 
-usage="usage: spawn.sh lookup|find|name <arg> | spawn.sh sessions | spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>]"
+usage="usage: spawn.sh lookup|find|name <arg> | spawn.sh sessions | spawn.sh claude-sessions | spawn.sh worktree <dir> <name> | spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>]"
 [[ $# -ge 1 ]] || die "$usage"
 case "$1" in
   lookup) [[ $# -eq 2 ]] || die "$usage"; command_lookup "$2" ;;
   find) [[ $# -eq 2 ]] || die "$usage"; command_find "$2" ;;
   name) [[ $# -eq 2 ]] || die "$usage"; session_name_for "$2" ;;
   sessions) [[ $# -eq 1 ]] || die "$usage"; tmux_list list-sessions -F $'#{session_path}\t#{session_name}' ;;
+  claude-sessions) [[ $# -eq 1 ]] || die "$usage"; list_claude_sessions ;;
+  worktree) [[ $# -eq 3 ]] || die "$usage"; command_worktree "$2" "$3" ;;
   start) [[ $# -ge 2 ]] || die "$usage"; shift; command_start "$@" ;;
-  *) die "unknown command: $1 (lookup, find, name, sessions or start)" ;;
+  *) die "unknown command: $1 (lookup, find, name, sessions, claude-sessions, worktree or start)" ;;
 esac
