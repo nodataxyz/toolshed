@@ -30,15 +30,9 @@ readonly spawn_script
 
 die() { echo "revive: $*" >&2; exit 1; }
 
-# Prints the PIDs of running claude processes: the claude command, or a version binary.
-claude_pids() {
-  { pgrep -x claude; pgrep -f "^$HOME/\.local/share/claude/versions/"; } 2>/dev/null | sort -u
-}
-
-# Prints the working folder of each running claude process, one per line.
+# Prints the folder of each running Claude session, one per line.
 live_folders() {
-  local pid
-  for pid in $(claude_pids); do readlink "/proc/$pid/cwd" 2>/dev/null || true; done | sort -u
+  "$spawn_script" claude-sessions | cut -f2 | sort -u
 }
 
 # Succeeds when every pane of tmux session <name> runs a shell.
@@ -102,20 +96,20 @@ command_list() {
 }
 
 command_restart() {
-  local name=$1 folder=$2 id=$3 pid session_folder
+  local name=$1 folder=$2 id=$3 pid sessions session_folder session_id
   # Checked before a tmux session is closed below; spawn checks both again.
   [[ -d $folder ]] || die "no folder $folder"
   [[ $id =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || die "invalid session id: $id"
-  if grep -qxF "$folder" <<<"$(live_folders)"; then
-    echo "revive: claude runs in $folder: nothing done." >&2
-    exit "$EXIT_BUSY"
-  fi
-  for pid in $(claude_pids); do
-    if tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -qF "$id"; then
+  sessions=$("$spawn_script" claude-sessions) || exit
+  while IFS=$'\t' read -r pid session_folder session_id _; do
+    if [[ $session_folder == "$folder" ]]; then
+      echo "revive: claude runs in $folder: nothing done." >&2
+      exit "$EXIT_BUSY"
+    elif [[ $session_id == "$id" ]]; then
       echo "revive: claude runs conversation $id (pid $pid): nothing done." >&2
       exit "$EXIT_BUSY"
     fi
-  done
+  done <<<"$sessions"
   if tmux has-session -t "=$name" 2>/dev/null; then
     session_folder=$(tmux display-message -p -t "=$name:" '#{session_path}')
     if [[ $session_folder != "$folder" ]] || ! is_idle "$name"; then

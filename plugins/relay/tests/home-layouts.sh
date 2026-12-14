@@ -62,20 +62,15 @@ write_transcript 50000000-0000-4000-8000-000000000000 "$HOME/deleted" "$HOME/del
 write_transcript 60000000-0000-4000-8000-000000000000 "$HOME/équipe" "$HOME/first" "$HOME/équipe"
 # Runs now, started in ~/live, cd'd to ~/live/sub: not stopped.
 write_transcript 40000000-0000-4000-8000-000000000000 "$HOME/live" "$HOME/live" "$HOME/live/sub"
-# One process named claude, waiting with a builtin read on a FIFO no one writes to.
-mkfifo "$sandbox/never"
-# shellcheck disable=SC2016 # $1 is the stub's own argument
-printf '#!/bin/bash\nread -rt 300 <>"$1"\n' >"$sandbox/claude"
-chmod +x "$sandbox/claude"
-(cd "$HOME/live" && exec "$sandbox/claude" "$sandbox/never") &
-live_claude_pid=$!
-trap 'kill "$live_claude_pid"; rm -rf -- "$sandbox"' EXIT
-# revive sees it once it runs as claude in ~/live.
-for _ in $(seq 50); do
-  [[ $(readlink "/proc/$live_claude_pid/cwd") == "$HOME/live" &&
-    $(cat "/proc/$live_claude_pid/comm") == claude ]] && break
-  sleep 0.1
-done
+# A stub claude whose "claude agents --json" lists one session, started in ~/live: a real
+# session cannot run in the sandbox. Claude lists the folder a session started in, not
+# where it cd'd to (checked with claude 2.1.347).
+mkdir -p "$sandbox/bin"
+printf '#!/bin/sh\necho %q\n' \
+  "[{\"pid\": 4242, \"cwd\": \"$HOME/live\", \"sessionId\": \"40000000-0000-4000-8000-000000000000\", \"name\": \"live\"}]" \
+  >"$sandbox/bin/claude"
+chmod +x "$sandbox/bin/claude"
+export PATH=$sandbox/bin:$PATH
 
 list=$("$revive_script" list)
 check "revive list, moved and resumed: the folder it moved to" \
