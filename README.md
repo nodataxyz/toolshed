@@ -13,7 +13,7 @@ A shared Claude Code plugin marketplace of small utilities. Enable only the plug
 | | `opencode` | `/opencode [<model-hint>] <request>` | Send a read-only prompt to another model through opencode (model matched from `opencode models`, or the default model) and check its reply. Calls within the auto-approval policy (Gemini, under a cost limit) run without asking; any other needs your approval, which covers the session up to a cost ceiling, then asks again. Default model and policy: the top of `scripts/opencode.sh` |
 | `modes` | `chat` | `/chat` | Read-only discussion mode: read files, search the web, no code changes |
 | | `wait` | `/wait` | Present a plan and wait for confirmation before implementing |
-| | `go` | `/go` | Finisher: simplify, test end-to-end, code-review. No commit |
+| | `go` | `/go` | Finisher: simplify, test end-to-end, code-review, then deliver as the repository takes changes (push to its default branch, or a pull request into it or its development branch), worked out from its instructions, branches and rules; `/go local` stops before committing |
 | | `reformulate` | `/reformulate [text\|path]` | Restate an instruction as its reader would understand it, list its ambiguities, propose a clearer wording; acts on nothing |
 | | `questions` | `/questions [text\|path]`, or "ask me" with open questions | Turn open questions into a sequence of choices with options (recommended first), asked interactively; report the decisions |
 | `coding` | `python` | auto on `*.py` | Python conventions and tooling (uv, ruff, ty, polars) |
