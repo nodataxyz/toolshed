@@ -1,7 +1,7 @@
 # The scaffolding cross-review.sh and design-review.sh share, sourced by both: one review
 # run is a work folder tmp/<review>/<name> in the repository, holding the prompt and a
 # detached worktree of the code under review; nothing leaves the machine before gitleaks
-# has scanned the prompt. The caller sets REVIEW_SCRIPT (its name, for messages) first.
+# has scanned the prompt.
 # shellcheck shell=bash disable=SC2034  # the constants are the callers'
 
 # Lock files and minified bundles: many tokens, nothing to review.
@@ -13,12 +13,17 @@ readonly REVIEW_MODEL=neon
 readonly GITLEAKS_LEAK_EXIT=10
 
 # Prints an error and exits, with code 1 unless given.
-fail() { echo "$REVIEW_SCRIPT: $1" >&2; exit "${2:-1}"; }
+fail() { echo "${0##*/}: $1" >&2; exit "${2:-1}"; }
 
 # Fails unless every named command is installed.
 require() {
   local tool
   for tool in "$@"; do command -v "$tool" >/dev/null || fail "$tool is not installed"; done
+}
+
+# Prints the commit <ref> names; fails if it names none.
+resolve_commit() {
+  git rev-parse --verify -q "$1^{commit}" || fail "unknown revision: $1"
 }
 
 # Moves to the top of the repository the caller runs in.
@@ -38,18 +43,16 @@ remove_run() {
   git worktree prune
 }
 
-# Creates a unique work folder <work-root>/<prefix>-XXXXXX, so two runs never clash, and
-# stores its path in the variable named <variable>. Removes it on exit until finish_run:
-# call it directly, not in $(...), so the trap is the caller's.
+# Creates the run's work folder RUN_WORK, <work-root>/<prefix>-XXXXXX (unique, so two
+# runs never clash), removed on exit until finish_run. Called directly, not in $(...), so
+# RUN_WORK and the trap are the script's.
 start_run() {
-  # Names no caller uses: a local named like <variable> would hide the caller's.
-  local run_root=$1 run_prefix=$2 run_variable=$3 run_folder
-  git check-ignore -q "$run_root/" || fail "$run_root/ is not git-ignored: add tmp/ to .gitignore"
-  mkdir -p "$run_root"
-  run_folder=$(mktemp -d "$run_root/$run_prefix-XXXXXX")
+  local work_root=$1 prefix=$2
+  git check-ignore -q "$work_root/" || fail "$work_root/ is not git-ignored: add tmp/ to .gitignore"
+  mkdir -p "$work_root"
+  RUN_WORK=$(mktemp -d "$work_root/$prefix-XXXXXX")
   # shellcheck disable=SC2064  # expand now: the paths are local to this function
-  trap "remove_run '$run_root' '${run_folder##*/}'" EXIT
-  printf -v "$run_variable" '%s' "$run_folder"
+  trap "remove_run '$work_root' '${RUN_WORK##*/}'" EXIT
 }
 
 # Scans prompt <file> with gitleaks before anything can leave the machine; --redact keeps

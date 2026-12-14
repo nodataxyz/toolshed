@@ -19,7 +19,6 @@ set -euo pipefail
 
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly SKILL_DIR
-readonly REVIEW_SCRIPT=design-review.sh
 # shellcheck source=SCRIPTDIR/../../../scripts/review-run.sh
 source "$SKILL_DIR/../../scripts/review-run.sh"
 readonly WORK_ROOT=tmp/design-review
@@ -36,20 +35,21 @@ prepare() {
   shift 2
   [[ $range == *..* && $range != *...* ]] || fail "expected a range <base>..<head>: $range"
   local base_ref=${range%%..*} head_ref=${range#*..} head
-  git rev-parse --verify -q "$base_ref^{commit}" >/dev/null || fail "unknown revision: $base_ref"
-  head=$(git rev-parse --verify -q "$head_ref^{commit}") || fail "unknown revision: $head_ref"
+  resolve_commit "$base_ref" >/dev/null
+  head=$(resolve_commit "$head_ref") || exit
   [[ -s $assessment ]] || fail "no assessment in $assessment: write yours first"
 
-  local work name prompt files
-  start_run "$WORK_ROOT" design work
-  name=${work##*/} prompt="$work/prompt.md"
+  local work name prompt files file_count
+  start_run "$WORK_ROOT" design
+  work=$RUN_WORK name=${RUN_WORK##*/} prompt="$work/prompt.md"
 
   files=$(git diff --name-only "$range" -- "${REVIEW_PATHSPEC[@]}")
   [[ -n $files ]] || fail "nothing to review in $range" 3
+  file_count=$(wc -l <<<"$files")
 
   # The scope: what to read, not the diff (the model reads the code at the head).
   { cat "$SKILL_DIR/criteria.md"
-    printf '\n## The scope\n\nCommits %s, %s files changed:\n\n' "$range" "$(wc -l <<<"$files")"
+    printf '\n## The scope\n\nCommits %s, %s files changed:\n\n' "$range" "$file_count"
     git log --no-merges --format='- %h %s' "$range"
     printf '\nFiles changed:\n\n'
     while IFS= read -r file; do printf -- '- %s\n' "$file"; done <<<"$files"
@@ -64,7 +64,7 @@ prepare() {
   scan_prompt "$prompt"
   finish_run "$work" "$head"
   printf 'name=%s\ndir=%s\nprompt=%s\nfiles=%s\nmodel=%s\n' \
-    "$name" "$PWD/$work/tree" "$PWD/$prompt" "$(wc -l <<<"$files")" "$REVIEW_MODEL"
+    "$name" "$PWD/$work/tree" "$PWD/$prompt" "$file_count" "$REVIEW_MODEL"
 }
 
 (($# >= 1)) || usage

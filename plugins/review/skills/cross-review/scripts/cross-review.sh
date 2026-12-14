@@ -17,7 +17,6 @@ set -euo pipefail
 
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly SKILL_DIR
-readonly REVIEW_SCRIPT=cross-review.sh
 # shellcheck source=SCRIPTDIR/../../../scripts/review-run.sh
 source "$SKILL_DIR/../../scripts/review-run.sh"
 readonly WORK_ROOT=tmp/cross-review
@@ -77,8 +76,8 @@ prepare() {
     local base_ref head_ref
     if [[ $target == *...* ]]; then base_ref=${target%%...*} head_ref=${target#*...}
     else base_ref=${target%%..*} head_ref=${target#*..}; fi
-    git rev-parse --verify -q "$base_ref^{commit}" >/dev/null || fail "unknown revision: $base_ref"
-    head=$(git rev-parse --verify -q "$head_ref^{commit}") || fail "unknown revision: $head_ref"
+    resolve_commit "$base_ref" >/dev/null
+    head=$(resolve_commit "$head_ref") || exit
     prefix=${target//[^A-Za-z0-9._-]/-} range=$target
     description="Commit range $target."
   else
@@ -86,8 +85,8 @@ prepare() {
   fi
 
   local work name diff prompt
-  start_run "$WORK_ROOT" "$prefix" work
-  name=${work##*/} diff="$work/change.diff" prompt="$work/prompt.md"
+  start_run "$WORK_ROOT" "$prefix"
+  work=$RUN_WORK name=${RUN_WORK##*/} diff="$work/change.diff" prompt="$work/prompt.md"
 
   git diff "${DIFF_OPTIONS[@]}" "$range" -- "${REVIEW_PATHSPEC[@]}" >"$diff" || fail "could not diff $range"
   [[ -s $diff ]] || fail "nothing to review" 3
