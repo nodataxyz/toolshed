@@ -49,11 +49,9 @@ Read what the repository says:
 ${CLAUDE_SKILL_DIR}/scripts/workflow.sh
 ```
 
-It prints `key=value` lines: `current_branch`, `default_branch`, `development_branch` (the
-first of `staging`, `develop`, `dev` on the remote), `repository`, `permission` (yours on
-GitHub), `default_requires_pr` (a ruleset or branch protection makes changes to the
-default branch go through a pull request) and `open_pull_request` (from the current
-branch). Exit 1 without a remote named `origin`: commit, push nothing, report.
+It prints `key=value` lines, each explained at the top of the script: `current_branch`,
+`default_branch`, `development_branch`, `permission`, `default_requires_pr`,
+`open_pull_request`. Exit 1 without a remote named `origin`: commit, push nothing, report.
 
 Instructions come first: the project's `CLAUDE.md` and what it points to (`CONTRIBUTING.md`,
 a workflow doc), then the user's own `CLAUDE.md` files. Follow what they say about branches,
@@ -67,7 +65,7 @@ Where they say nothing, the first row that matches decides:
 |---|---|
 | `open_pull_request` set | Commit on the current branch and push: the pull request follows. |
 | `permission` READ or TRIAGE | No push: commit on a local branch, report, propose the change. |
-| `development_branch` set | Pull request into the development branch, from a new branch off it. The default branch is production: never push to it, never open a pull request into it (that is a release). |
+| `development_branch` set | Its name only suggests a development branch: ask the user whether changes go through it. Yes: pull request into it, from a new branch off it; the default branch is then production. No: the rows below. |
 | `default_requires_pr=true` | Pull request into the default branch, from a new branch. |
 | anything else | Ask the user before the first push: push to the default branch, or a pull request into it. Then propose adding the answer to the project's `CLAUDE.md`. |
 
@@ -85,7 +83,8 @@ Where they say nothing, the first row that matches decides:
   Request the reviews the instructions require.
 - **CI** — if the repository runs checks, watch them (`gh pr checks --watch`) and fix failures.
 
-Never push to a production branch or merge into it, never force-push. Merge your own pull
+Never push to a production branch or merge into it, nor open a pull request into it when a
+development branch exists (that is a release); never force-push. Merge your own pull
 request only where the instructions allow it.
 
 ## Output

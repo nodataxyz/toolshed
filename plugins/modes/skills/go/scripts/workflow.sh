@@ -6,9 +6,8 @@
 #     default_branch       the remote's default branch, the production one when a
 #                          development branch exists
 #     development_branch   the first of staging, develop, dev on the remote, or ""
-#     repository           owner/name on GitHub, or "" (another host, or gh missing)
-#     permission           your permission there (ADMIN, MAINTAIN, WRITE, TRIAGE, READ),
-#                          or unknown
+#     permission           your permission on GitHub (ADMIN, MAINTAIN, WRITE, TRIAGE,
+#                          READ), or unknown (another host, or gh missing)
 #     default_requires_pr  true or false: a ruleset or branch protection makes changes to
 #                          the default branch go through a pull request; unknown when
 #                          the branch is protected in a way only admins can read, or
@@ -25,7 +24,7 @@ die() { echo "workflow.sh: $*" >&2; exit 1; }
 git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
 remote_url=$(git remote get-url origin 2>/dev/null) || die "no remote named origin"
 current_branch=$(git branch --show-current)
-remote_heads=$(git ls-remote --symref origin HEAD 'refs/heads/*') ||
+remote_heads=$(git ls-remote --symref origin HEAD "${DEVELOPMENT_BRANCH_NAMES[@]/#/refs/heads/}") ||
   die "could not read origin's branches"
 default_branch=$(awk '$1 == "ref:" && $3 == "HEAD" { sub("refs/heads/", "", $2); print $2 }' <<<"$remote_heads")
 development_branch=''
@@ -53,5 +52,5 @@ if [[ $remote_url =~ github\.com[:/]([^/]+/[^/]+)$ ]] && command -v gh >/dev/nul
 fi
 
 printf '%s=%s\n' current_branch "$current_branch" default_branch "$default_branch" \
-  development_branch "$development_branch" repository "$repository" permission "$permission" \
+  development_branch "$development_branch" permission "$permission" \
   default_requires_pr "$default_requires_pr" open_pull_request "$open_pull_request"
