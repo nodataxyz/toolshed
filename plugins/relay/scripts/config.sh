@@ -104,8 +104,10 @@ load_settings() {
     elif [[ -v file_values[$key] ]]; then
       value=${file_values[$key]}
       check_setting "$kind" "$key" "$value" "$file:${file_lines[$key]}"
+    elif [[ $default == '~'* ]]; then
+      value=$HOME${default#\~}
     else
-      value=${default/#\~/$HOME}
+      value=$default
     fi
     [[ $scope != limit || ! -v $environment_name ]] ||
       echo "${0##*/}: $environment_name ignored: limits come only from $file" >&2

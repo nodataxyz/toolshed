@@ -39,7 +39,7 @@ settings_of() {
   local file=$1 key=${2:-OPENCODE_DEFAULT_MODEL}
   shift 2 || shift
   # shellcheck disable=SC2016 # expanded by the inner bash
-  env "$@" bash -c 'source "$1"; load_settings --file "$2" "$3"; echo "$3=${SETTINGS[$3]}"' \
+  env "$@" bash -c 'set -euo pipefail; source "$1"; load_settings --file "$2" "$3"; echo "$3=${SETTINGS[$3]}"' \
     settings "$config_script" "$file" "$key"
 }
 
