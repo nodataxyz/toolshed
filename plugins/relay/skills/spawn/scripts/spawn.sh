@@ -30,9 +30,8 @@ set -Eeuo pipefail
 # x="$(f)" where f can die takes "|| exit", so die's message is not followed by this one.
 trap '((BASH_SUBSHELL == 0)) && echo "spawn: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
-# Depth and pruned names for find: hidden dirs and tool-managed or build trees.
-FIND_MAX_DEPTH=5
-FIND_PRUNED_NAMES=('.*' node_modules go R target)
+# shellcheck source=SCRIPTDIR/../../../scripts/config.sh
+source "$(dirname "$(realpath "$0")")/../../../scripts/config.sh"
 # Seconds to wait for each expected screen before giving up and printing the pane.
 SCREEN_TIMEOUT_SECONDS=20
 # Seconds between two reads of the pane while waiting for a screen.
@@ -75,14 +74,15 @@ lookup_with_z() {
   )
 }
 
-# Print every folder under $HOME named exactly <word>, sorted.
+# Print every folder under $HOME named exactly <word>, sorted, within the find settings.
 find_in_home() {
   local word="$1"
-  local prune=() name
-  for name in "${FIND_PRUNED_NAMES[@]}"; do
+  local prune=() name pruned_names
+  read -ra pruned_names <<<"${SETTINGS[SPAWN_FIND_PRUNED_NAMES]}"
+  for name in "${pruned_names[@]}"; do
     prune+=(-o -name "$name")
   done
-  find "$HOME" -mindepth 1 -maxdepth "$FIND_MAX_DEPTH" \
+  find "$HOME" -mindepth 1 -maxdepth "${SETTINGS[SPAWN_FIND_MAX_DEPTH]}" \
     \( "${prune[@]:1}" \) -prune -o -type d -name "$word" -print 2>/dev/null | sort
 }
 
@@ -102,8 +102,11 @@ resolve_dir() {
 command_find() {
   local word="$1" matches
   require_plain_word "$word"
+  # Only find reads settings: the other commands run often, from revive and scratch.
+  load_settings SPAWN_FIND_MAX_DEPTH SPAWN_FIND_PRUNED_NAMES
   mapfile -t matches < <(find_in_home "$word")
-  ((${#matches[@]} > 0)) || die "no folder named '$word' under $HOME (depth $FIND_MAX_DEPTH)"
+  ((${#matches[@]} > 0)) ||
+    die "no folder named '$word' under $HOME (depth ${SETTINGS[SPAWN_FIND_MAX_DEPTH]})"
   printf 'find\t%s\n' "${matches[@]}"
 }
 

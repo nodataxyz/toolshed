@@ -31,6 +31,9 @@ unset TMUX # set inside tmux, it would point tmux at the caller's server
 export CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=ignored # spawn must not read it
 export TMUX_TMPDIR=$sandbox/tmux HOME=$sandbox/home XDG_CONFIG_HOME=$sandbox/home/.config
 export SHELL=/bin/bash PATH=$sandbox/bin:$PATH
+# The preferences this test relies on, whatever the user's settings file says (a
+# malformed file still fails it: ~/.config/toolshed/config is read, as in real use).
+export TOOLSHED_SCRATCH_ROOT=$HOME/scratch TOOLSHED_REVIVE_DEFAULT_DAYS=3
 mkdir -p "$TMUX_TMPDIR" "$HOME" "$sandbox/bin" "$sandbox/project" "$sandbox/other"
 cat >"$sandbox/bin/claude" <<'STUB'
 #!/bin/sh

@@ -17,6 +17,10 @@ trap 'rm -rf -- "$sandbox"' EXIT
 
 unset TMUX # set inside tmux, it would point tmux at the caller's server
 export TMUX_TMPDIR=$sandbox/tmux HOME=$sandbox/home
+# The preferences this test relies on, whatever the user's settings file says (a
+# malformed file still fails it: ~/.config/toolshed/config is read, as in real use).
+export TOOLSHED_REVIVE_DEFAULT_DAYS=3 TOOLSHED_SPAWN_FIND_MAX_DEPTH=5 \
+  TOOLSHED_SPAWN_FIND_PRUNED_NAMES='.* node_modules'
 mkdir -p "$TMUX_TMPDIR" "$HOME/GitHub/owner/today" "$HOME/src/GitHub/owner/moved" \
   "$HOME/src/GitHub/owner/by-role" "$HOME/first" "$HOME/second" "$HOME/live/sub" \
   "$HOME/équipe"
@@ -91,6 +95,10 @@ check "spawn find, ~/<host>/<owner>/<repo>" $'find\t'"$HOME/GitHub/owner/today" 
   "$spawn_script" find today
 check "spawn find, ~/src/<host>/<owner>/<repo>" $'find\t'"$HOME/src/GitHub/owner/by-role" \
   "$spawn_script" find by-role
+code=0
+output=$(TOOLSHED_SPAWN_FIND_MAX_DEPTH=2 "$spawn_script" find today 2>&1) || code=$?
+check "spawn find, depth from the settings: nothing below it" \
+  "exit 1: spawn: no folder named 'today' under $HOME (depth 2)" echo "exit $code: $output"
 
 ((failures == 0)) || { echo "$failures check(s) failed" >&2; exit 1; }
 echo "all checks passed"

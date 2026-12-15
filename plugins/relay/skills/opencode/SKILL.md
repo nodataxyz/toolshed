@@ -1,6 +1,6 @@
 ---
 name: opencode
-description: Send a read-only prompt to another model through opencode (Gemini, or any model opencode lists with a models.dev price), for a second opinion or a code review. Takes an optional model hint matched against `opencode models`; without one it uses the default model. Calls within the auto-approval policy (Gemini, under a cost limit) run without asking; any other needs the user's approval, which covers a session up to a cost ceiling. Use when the user asks to ask, consult or have another model or opencode review something.
+description: Send a read-only prompt to another model through opencode (Gemini, or any model opencode lists with a models.dev price), for a second opinion or a code review. Takes an optional model hint matched against `opencode models`; without one it uses the default model. Calls within the auto-approval policy (one provider, Gemini by default, under a cost limit) run without asking; any other needs the user's approval, which covers a session up to a cost ceiling. Use when the user asks to ask, consult or have another model or opencode review something.
 argument-hint: [<model-hint>] <request>
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/opencode.sh *)
 ---
@@ -13,8 +13,11 @@ request. Unsure where the hint ends → ask the user.
 `<dir>` below is the folder the request is about: the model can read it.
 
 The default model and the cost policy (the provider and limit without approval, the
-ceiling an approval covers, in USD) live in one place: the constants at the top of
-`scripts/opencode.sh`, which enforces them on every call.
+ceiling an approval covers, in USD) are settings in `~/.config/toolshed/config`
+(toolshed's README, Settings: `OPENCODE_*`), which `scripts/opencode.sh` reads and
+enforces on every call. The policy keys are limits: only the user changes them, in that
+file; the environment cannot. Never write that file yourself: when the user wants a
+change, give them the line to put in it.
 
 ## 1. Resolve the model
 

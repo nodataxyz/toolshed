@@ -24,7 +24,7 @@ On request, or when another skill or the user's rules call it. Where it pays:
 - **A release**: on what ships, before the cross-review.
 
 Not for a single small change: the per-diff reviews cover it, and a design review costs
-about 2 USD.
+about 2 USD with the default model.
 
 ## 1. Scope
 
@@ -73,20 +73,20 @@ prompt with gitleaks before anything can leave the machine, then checks out the 
 a detached worktree: the model reads the feature's code and none of your git-ignored
 files such as `.env`.
 
-It prints `name`, `dir` (the folder the model reads), `prompt`, `files` and `model`.
+It prints `name`, `dir` (the folder the model reads), `prompt` and `files`.
 Exit 3: the range changes nothing, say so and stop. Exit 4: gitleaks found a possible
 secret, stop and tell the user (global Secrets rule). Other errors: report and stop.
 
 ## 4. Send
 
-`neon` (Gemini 4 Neon), as `/cross-review`, for the same reasons; a hint in the argument
-wins. Cost: about 2 USD (1.76 USD on 2026-12-03 for a four-pull-request feature: two of
-three findings overturned, five bugs found, four confirmed). Give the expected cost when
-relay asks the user to approve. (Amounts in USD, never a dollar sign before a digit: a
+The model as `/cross-review` picks it; a hint in the argument wins. Cost with Neon:
+about 2 USD (1.76 USD on 2026-12-03 for a four-pull-request feature: two of three
+findings overturned, five bugs found, four confirmed). Give the expected cost when relay
+asks the user to approve. (Amounts in USD, never a dollar sign before a digit: a
 skill reads it as an argument.)
 
-Invoke `relay:opencode` with the model hint and `dir`. The prompt is written: skip its
-prompt-writing step and send the file as stdin
+Invoke `relay:opencode` with the model hint, if any, and `dir`. The prompt is written:
+skip its prompt-writing step and send the file as stdin
 (`opencode.sh ask '<dir>' '<model>' < '<prompt>'`). relay runs it within its
 auto-approval policy or asks the user to approve, before sending or after stopping
 mid-run; keep `dir` until relay is done, as it may continue the session. A review

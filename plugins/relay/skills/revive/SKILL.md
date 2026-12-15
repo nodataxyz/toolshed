@@ -7,7 +7,7 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/revive.sh *)
 
 # Revive stopped sessions
 
-Argument: how many days back to look (default 3).
+Argument: how many days back to look (default: the `REVIVE_DEFAULT_DAYS` setting).
 
 ## 1. List
 
