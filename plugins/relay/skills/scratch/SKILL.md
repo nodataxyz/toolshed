@@ -1,6 +1,6 @@
 ---
 name: scratch
-description: Create a scratch topic folder, ~/scratch/<name>, with its README.md (purpose, issue), and start Claude with Remote Control in it in a detached tmux session (as spawn does), trusting the new folder without a prompt. Takes a name and an optional one-line purpose. Use when the user asks for a scratch folder or a scratch session, or types "/scratch <name>".
+description: Create a scratch topic folder, ~/scratch/<name> (the SCRATCH_ROOT setting), with its README.md (purpose, issue), and start Claude with Remote Control in it in a detached tmux session (as spawn does), trusting the new folder without a prompt. Takes a name and an optional one-line purpose. Use when the user asks for a scratch folder or a scratch session, or types "/scratch <name>".
 argument-hint: <name> [purpose]
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/scratch.sh *)
 ---

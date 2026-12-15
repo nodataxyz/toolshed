@@ -19,7 +19,8 @@
 # plugins/relay/scripts/config.sh and plugins/modes/scripts/config.sh stay identical
 # (plugins/relay/tests/settings.sh checks it). Every key is listed in the README.
 
-# <key> → "<scope> <kind> <default>"; scope is preference or limit.
+# <key> → "<scope> <kind> <default>"; scope is preference or limit. A default's leading
+# ~ is $HOME, read only when a script asks for that key.
 # shellcheck disable=SC2034  # read by the callers
 declare -grA SETTING_SPECS=(
   [OPENCODE_DEFAULT_MODEL]="preference model google/gemini-4-neon"
@@ -30,14 +31,14 @@ declare -grA SETTING_SPECS=(
   [SPAWN_FIND_MAX_DEPTH]="preference count 5"
   [SPAWN_FIND_PRUNED_NAMES]="preference globs .* node_modules go R target"
   [REVIVE_DEFAULT_DAYS]="preference count 3"
-  [SCRATCH_ROOT]="preference path $HOME/scratch"
+  [SCRATCH_ROOT]="preference path ~/scratch"
   [GO_DEVELOPMENT_BRANCH_NAMES]="preference branches staging develop dev"
 )
 
 # <kind> → the pattern its values match.
 declare -grA SETTING_KIND_PATTERNS=(
-  [count]='^[1-9][0-9]{0,4}$'                              # a whole number from 1
-  [usd]='^[0-9]{1,4}$'                                     # whole USD, 0 allowed
+  [count]='^[1-9][0-9]{0,3}$'                              # a whole number, 1 to 9999
+  [usd]='^(0|[1-9][0-9]{0,3})$'                            # whole USD, 0 to 9999
   [model]='^[A-Za-z0-9._-]+/[A-Za-z0-9._:/@-]+$'           # provider/model, as opencode lists it
   [provider]='^[A-Za-z0-9._-]+$'                           # a provider, as in provider/model
   [path]='^/[^[:cntrl:]]*$'                                # an absolute path
@@ -70,13 +71,18 @@ check_setting() {
 # scripts that use it. Exits 1 on a bad file or value.
 load_settings() {
   local file='' line number=0 key value scope kind default environment_name owner mode
+  local checked=0
   local -A file_values=() file_lines=()
   if [[ ${1:-} == --file ]]; then file=$2; shift 2; else file=$(settings_file) || exit; fi
   if [[ -e $file || -L $file ]]; then
     [[ -f $file && -r $file ]] || settings_fail "$file is not a readable file"
-    read -r owner mode < <(stat -L -c '%u %a' -- "$file")
-    ((owner == UID && (8#$mode & 8#022) == 0)) ||
-      settings_fail "$file must be yours and writable by you only (chmod go-w)"
+    # The file and its folder, so no other user can swap the file either.
+    while read -r owner mode; do
+      ((owner == UID && (8#$mode & 8#022) == 0)) ||
+        settings_fail "$file and its folder must be yours and writable by you only (chmod go-w)"
+      checked=$((checked + 1))
+    done < <(stat -L -c '%u %a' -- "$file" "${file%/*}")
+    ((checked == 2)) || settings_fail "cannot read the owner and mode of $file and its folder"
     while IFS= read -r line || [[ -n $line ]]; do
       number=$((number + 1))
       [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
@@ -99,7 +105,7 @@ load_settings() {
       value=${file_values[$key]}
       check_setting "$kind" "$key" "$value" "$file:${file_lines[$key]}"
     else
-      value=$default
+      value=${default/#\~/$HOME}
     fi
     [[ $scope != limit || ! -v $environment_name ]] ||
       echo "${0##*/}: $environment_name ignored: limits come only from $file" >&2

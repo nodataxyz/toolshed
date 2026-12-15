@@ -61,6 +61,8 @@ check "no file: a list's default" 0 "SPAWN_FIND_PRUNED_NAMES=.* node_modules go 
   settings_of "$missing" SPAWN_FIND_PRUNED_NAMES
 check "no file: a path's default, under \$HOME" 0 "SCRATCH_ROOT=$HOME/scratch" \
   settings_of "$missing" SCRATCH_ROOT
+check "no file, no \$HOME: the keys that do not need it" 0 "OPENCODE_AUTO_MAX_USD=2" \
+  settings_of "$missing" OPENCODE_AUTO_MAX_USD -u HOME
 
 # shellcheck disable=SC2016 # the last value must never run
 values=$(write_file values '# comment' '' '  # indented comment' \
@@ -108,6 +110,11 @@ check "refused: a quoted value" 1 "$sandbox/quoted:1: OPENCODE_AUTO_MAX_USD is n
   settings_of "$(write_file quoted 'OPENCODE_AUTO_MAX_USD="3"')" OPENCODE_AUTO_MAX_USD
 check "refused: a fractional limit" 1 "$sandbox/fraction:1: OPENCODE_APPROVAL_MAX_USD is not of kind usd" \
   settings_of "$(write_file fraction 'OPENCODE_APPROVAL_MAX_USD=2.5')" OPENCODE_APPROVAL_MAX_USD
+check "refused: a USD limit with a leading zero (bash would read it in octal)" 1 \
+  "$sandbox/octal:1: OPENCODE_AUTO_MAX_USD is not of kind usd" \
+  settings_of "$(write_file octal 'OPENCODE_AUTO_MAX_USD=010')" OPENCODE_AUTO_MAX_USD
+check "refused: a count past 9999" 1 "$sandbox/huge:1: OPENCODE_CHUNK_TIMEOUT_MINUTES is not of kind count" \
+  settings_of "$(write_file huge 'OPENCODE_CHUNK_TIMEOUT_MINUTES=50000')" OPENCODE_CHUNK_TIMEOUT_MINUTES
 check "refused: a relative path" 1 "$sandbox/relative:1: SCRATCH_ROOT is not of kind path" \
   settings_of "$(write_file relative 'SCRATCH_ROOT=~/scratch')" SCRATCH_ROOT
 check "refused: a model without its provider" 1 "$sandbox/bare:1: OPENCODE_DEFAULT_MODEL is not of kind model" \
@@ -117,8 +124,13 @@ check "refused: a branch name with a shell character" 1 \
   settings_of "$(write_file branch 'GO_DEVELOPMENT_BRANCH_NAMES=staging;rm')" GO_DEVELOPMENT_BRANCH_NAMES
 writable=$(write_file writable 'REVIVE_DEFAULT_DAYS=4')
 chmod 620 "$writable"
-check "refused: a file its group can write" 1 "$writable must be yours and writable by you only" \
+check "refused: a file its group can write" 1 "$writable and its folder must be yours" \
   settings_of "$writable"
+mkdir -m 770 "$sandbox/shared"
+printf 'REVIVE_DEFAULT_DAYS=4\n' >"$sandbox/shared/config"
+chmod 600 "$sandbox/shared/config"
+check "refused: a file in a folder its group can write" 1 "its folder must be yours and writable by you only" \
+  settings_of "$sandbox/shared/config"
 mkdir "$sandbox/folder"
 check "refused: a folder in the file's place" 1 "$sandbox/folder is not a readable file" \
   settings_of "$sandbox/folder"
@@ -143,7 +155,7 @@ source "$config_script"
 for key in "${!SETTING_SPECS[@]}"; do
   read -r scope kind default <<<"${SETTING_SPECS[$key]}"
   check "README lists $key as in the reader" 0 "" \
-    grep -qF "| \`$key\` | $kind | \`${default/#"$HOME"/\~}\` | $scope |" "$readme"
+    grep -qF "| \`$key\` | $kind | \`$default\` | $scope |" "$readme"
 done
 check "modes carries the same reader as relay" 0 "" cmp "$config_script" "$modes_config_script"
 

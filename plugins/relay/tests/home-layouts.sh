@@ -17,7 +17,8 @@ trap 'rm -rf -- "$sandbox"' EXIT
 
 unset TMUX # set inside tmux, it would point tmux at the caller's server
 export TMUX_TMPDIR=$sandbox/tmux HOME=$sandbox/home
-# The preferences this test relies on, whatever the user's settings file says.
+# The preferences this test relies on, whatever the user's settings file says (a
+# malformed file still fails it: ~/.config/toolshed/config is read, as in real use).
 export TOOLSHED_REVIVE_DEFAULT_DAYS=3 TOOLSHED_SPAWN_FIND_MAX_DEPTH=5 \
   TOOLSHED_SPAWN_FIND_PRUNED_NAMES='.* node_modules'
 mkdir -p "$TMUX_TMPDIR" "$HOME/GitHub/owner/today" "$HOME/src/GitHub/owner/moved" \
