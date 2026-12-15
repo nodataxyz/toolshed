@@ -1,6 +1,6 @@
 ---
 name: opencode
-description: Send a read-only prompt to another model through opencode (Gemini, or any model opencode lists with a models.dev price), for a second opinion or a code review. Takes an optional model hint matched against `opencode models`; without one it uses the default model. Calls within the auto-approval policy (Gemini, under a cost limit) run without asking; any other needs the user's approval, which covers a session up to a cost ceiling. Use when the user asks to ask, consult or have another model or opencode review something.
+description: Send a read-only prompt to another model through opencode (Gemini, or any model opencode lists with a models.dev price), for a second opinion or a code review. Takes an optional model hint matched against `opencode models`; without one it uses the default model. Calls within the auto-approval policy (one provider, Gemini by default, under a cost limit) run without asking; any other needs the user's approval, which covers a session up to a cost ceiling. Use when the user asks to ask, consult or have another model or opencode review something.
 argument-hint: [<model-hint>] <request>
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/opencode.sh *)
 ---

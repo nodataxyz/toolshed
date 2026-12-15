@@ -79,15 +79,14 @@ secret, stop and tell the user (global Secrets rule). Other errors: report and s
 
 ## 4. Send
 
-relay's default model (the `OPENCODE_DEFAULT_MODEL` setting), as `/cross-review`, for
-the same reasons; a hint in the argument wins. Cost with Neon: about 2 USD (1.76 USD on
-2026-12-03 for a four-pull-request feature: two of three findings overturned, five bugs
-found, four confirmed); relay's limits in the settings decide whether it asks. Give the
-expected cost when relay asks the user to approve. (Amounts in USD, never a dollar sign before a digit: a
+The model as `/cross-review` picks it; a hint in the argument wins. Cost with Neon:
+about 2 USD (1.76 USD on 2026-12-03 for a four-pull-request feature: two of three
+findings overturned, five bugs found, four confirmed). Give the expected cost when relay
+asks the user to approve. (Amounts in USD, never a dollar sign before a digit: a
 skill reads it as an argument.)
 
-Invoke `relay:opencode` with the model hint, if any (none: its default model), and `dir`. The prompt is written: skip its
-prompt-writing step and send the file as stdin
+Invoke `relay:opencode` with the model hint, if any, and `dir`. The prompt is written:
+skip its prompt-writing step and send the file as stdin
 (`opencode.sh ask '<dir>' '<model>' < '<prompt>'`). relay runs it within its
 auto-approval policy or asks the user to approve, before sending or after stopping
 mid-run; keep `dir` until relay is done, as it may continue the session. A review

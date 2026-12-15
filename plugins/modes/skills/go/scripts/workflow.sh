@@ -5,9 +5,9 @@
 #     current_branch       the branch checked out ("" when detached)
 #     default_branch       the remote's default branch, the production one when a
 #                          development branch exists
-#     development_branch   the first of the GO_DEVELOPMENT_BRANCH_NAMES setting (by
-#                          default staging, develop, dev) on the remote, or "": a name,
-#                          not proof of a development branch
+#     development_branch   the first name of the GO_DEVELOPMENT_BRANCH_NAMES setting
+#                          found on the remote, or "": a name, not proof of a
+#                          development branch
 #     permission           your permission on GitHub (ADMIN, MAINTAIN, WRITE, TRIAGE,
 #                          READ), or unknown (another host, or gh missing)
 #     default_requires_pr  true or false, a hint: an active ruleset or branch protection
@@ -23,7 +23,7 @@ set -euo pipefail
 # Branch names a development branch usually has, first match wins (a setting).
 # shellcheck source=SCRIPTDIR/../../../scripts/config.sh
 source "$(dirname "$(realpath "$0")")/../../../scripts/config.sh"
-load_settings
+load_settings GO_DEVELOPMENT_BRANCH_NAMES
 read -ra DEVELOPMENT_BRANCH_NAMES <<<"${SETTINGS[GO_DEVELOPMENT_BRANCH_NAMES]}"
 readonly DEVELOPMENT_BRANCH_NAMES
 readonly EXIT_NO_REMOTE=3

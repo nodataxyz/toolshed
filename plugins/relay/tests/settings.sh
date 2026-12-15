@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # toolshed's settings reader (plugins/relay/scripts/config.sh): defaults with no file,
 # the file's values, the environment over a preference but never over a limit, bad
-# files refused, and the modes plugin's copy identical. Reads test files in a private
-# folder; never reads nor writes ~/.config/toolshed/config, except spawn's check, which
-# needs no line for SPAWN_FIND_MAX_DEPTH there.
+# files refused, the modes plugin's copy identical, and every key in the README. Reads
+# test files in a private folder, never ~/.config/toolshed/config.
 #
 #   plugins/relay/tests/settings.sh     Prints each check; exit 1 on a failure.
 set -euo pipefail
@@ -11,7 +10,7 @@ set -euo pipefail
 relay=$(dirname "$(realpath "$0")")/..
 readonly config_script=$relay/scripts/config.sh
 readonly modes_config_script=$relay/../modes/scripts/config.sh
-readonly spawn_script=$relay/skills/spawn/scripts/spawn.sh
+readonly readme=$relay/../../README.md
 
 sandbox=$(mktemp -d)
 readonly sandbox
@@ -40,7 +39,7 @@ settings_of() {
   local file=$1 key=${2:-OPENCODE_DEFAULT_MODEL}
   shift 2 || shift
   # shellcheck disable=SC2016 # expanded by the inner bash
-  env "$@" bash -c 'source "$1"; load_settings "$2"; echo "$3=${SETTINGS[$3]}"' \
+  env "$@" bash -c 'source "$1"; load_settings --file "$2" "$3"; echo "$3=${SETTINGS[$3]}"' \
     settings "$config_script" "$file" "$key"
 }
 
@@ -106,16 +105,16 @@ check "refused: an unknown key" 1 "$sandbox/unknown:1: unknown key REVIEW_MODEL"
 check "refused: a key set twice" 1 "$sandbox/twice:2: REVIVE_DEFAULT_DAYS is set twice" \
   settings_of "$(write_file twice 'REVIVE_DEFAULT_DAYS=4' 'REVIVE_DEFAULT_DAYS=5')"
 check "refused: a quoted value" 1 "$sandbox/quoted:1: OPENCODE_AUTO_MAX_USD is not of kind usd" \
-  settings_of "$(write_file quoted 'OPENCODE_AUTO_MAX_USD="3"')"
+  settings_of "$(write_file quoted 'OPENCODE_AUTO_MAX_USD="3"')" OPENCODE_AUTO_MAX_USD
 check "refused: a fractional limit" 1 "$sandbox/fraction:1: OPENCODE_APPROVAL_MAX_USD is not of kind usd" \
-  settings_of "$(write_file fraction 'OPENCODE_APPROVAL_MAX_USD=2.5')"
+  settings_of "$(write_file fraction 'OPENCODE_APPROVAL_MAX_USD=2.5')" OPENCODE_APPROVAL_MAX_USD
 check "refused: a relative path" 1 "$sandbox/relative:1: SCRATCH_ROOT is not of kind path" \
-  settings_of "$(write_file relative 'SCRATCH_ROOT=~/scratch')"
+  settings_of "$(write_file relative 'SCRATCH_ROOT=~/scratch')" SCRATCH_ROOT
 check "refused: a model without its provider" 1 "$sandbox/bare:1: OPENCODE_DEFAULT_MODEL is not of kind model" \
-  settings_of "$(write_file bare 'OPENCODE_DEFAULT_MODEL=neon')"
+  settings_of "$(write_file bare 'OPENCODE_DEFAULT_MODEL=neon')" OPENCODE_DEFAULT_MODEL
 check "refused: a branch name with a shell character" 1 \
   "$sandbox/branch:1: GO_DEVELOPMENT_BRANCH_NAMES is not of kind branches" \
-  settings_of "$(write_file branch 'GO_DEVELOPMENT_BRANCH_NAMES=staging;rm')"
+  settings_of "$(write_file branch 'GO_DEVELOPMENT_BRANCH_NAMES=staging;rm')" GO_DEVELOPMENT_BRANCH_NAMES
 writable=$(write_file writable 'REVIVE_DEFAULT_DAYS=4')
 chmod 620 "$writable"
 check "refused: a file its group can write" 1 "$writable must be yours and writable by you only" \
@@ -130,8 +129,22 @@ check "path: from the user database, whatever \$HOME and \$XDG_CONFIG_HOME say" 
   "$home/.config/toolshed/config" \
   env HOME="$sandbox" XDG_CONFIG_HOME="$sandbox" bash -c 'source "$1"; settings_file' path "$config_script"
 
-check "spawn: reads a preference from the environment" 1 "(depth 2)" \
-  env TOOLSHED_SPAWN_FIND_MAX_DEPTH=2 HOME="$sandbox" "$spawn_script" find no-such-folder
+bad_limit=$(write_file bad-limit 'OPENCODE_AUTO_MAX_USD=lots' 'REVIVE_DEFAULT_DAYS=4')
+check "a bad value stops a script using its key" 1 "$bad_limit:1: OPENCODE_AUTO_MAX_USD is not of kind usd" \
+  settings_of "$bad_limit" OPENCODE_AUTO_MAX_USD
+check "a bad value leaves the other keys' scripts alone" 0 "REVIVE_DEFAULT_DAYS=4" \
+  settings_of "$bad_limit" REVIVE_DEFAULT_DAYS
+check "refused: a key the script asks for that does not exist" 1 "no setting named NO_SUCH_KEY" \
+  settings_of "$missing" NO_SUCH_KEY
+
+# Every key's row in the README: | `KEY` | kind | `default` | scope | (~ for $HOME).
+# shellcheck source=SCRIPTDIR/../scripts/config.sh
+source "$config_script"
+for key in "${!SETTING_SPECS[@]}"; do
+  read -r scope kind default <<<"${SETTING_SPECS[$key]}"
+  check "README lists $key as in the reader" 0 "" \
+    grep -qF "| \`$key\` | $kind | \`${default/#"$HOME"/\~}\` | $scope |" "$readme"
+done
 check "modes carries the same reader as relay" 0 "" cmp "$config_script" "$modes_config_script"
 
 ((failures == 0)) || { echo "$failures check(s) failed" >&2; exit 1; }

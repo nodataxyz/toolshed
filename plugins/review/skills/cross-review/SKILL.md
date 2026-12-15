@@ -26,32 +26,31 @@ the machine, then checks out the head (for uncommitted changes, a snapshot commi
 them) in a detached worktree: the model reads exactly the code under review, and none of
 your git-ignored files such as `.env`. You do not need to read either file.
 
-It prints `name`, `dir` (the folder the model reads), `prompt` and `lines`. Each run gets its own folder, so parallel reviews never clash, and a failed
-run removes its own. Exit 3: nothing to review, say so and stop. Exit 4: gitleaks found
+It prints `name`, `dir` (the folder the model reads), `prompt` and `lines`. Each run
+gets its own folder, so parallel reviews never clash, and a failed run removes its own. Exit 3: nothing to review, say so and stop. Exit 4: gitleaks found
 a possible secret in the diff or the PR description, stop and tell the user (global
 Secrets rule). Other errors: report and stop.
 
 ## 2. Pick the model
 
 relay's default model, whatever the change: the `OPENCODE_DEFAULT_MODEL` setting
-(toolshed's README, Settings), Gemini 4 Neon unless the user changed it. On Google's own
-code and code-security benchmarks Neon matches or beats Carbon, its strongest model,
-which costs more from December 2026, and Hydrogen saves nothing that matters on a
-review (decided 2026-11-23). One fixed model also keeps reviews comparable. A hint in
-the argument wins.
+(toolshed's README, Settings). Its default, Gemini 4 Neon, matches or beats Carbon,
+Google's strongest model, on Google's own code and code-security benchmarks; Carbon
+costs more from December 2026, and Hydrogen saves nothing that matters on a review
+(decided 2026-11-23). One fixed model also keeps reviews comparable. A hint in the
+argument wins.
 
 Cost with Neon: about 2 USD a review, whatever the size: 2.09 USD for a 2,300-line
 release PR (2026-11-23: 2 findings, both confirmed), 2.17 USD for an 879-line one with a
 design focus (2026-11-30: 4 findings, 1 confirmed). It follows how much the model reads
-and thinks, not the diff's length. Whether a review runs without asking depends on
-relay's limits in the settings (`OPENCODE_AUTO_PROVIDER`, `OPENCODE_AUTO_MAX_USD`); give
-the expected cost when relay asks the user to approve. (Amounts in USD, never a dollar sign before a digit: a skill reads it as an
+and thinks, not the diff's length. Give the expected cost when relay asks the user to
+approve. (Amounts in USD, never a dollar sign before a digit: a skill reads it as an
 argument.)
 
 ## 3. Send
 
-Invoke `relay:opencode` with the model hint, if any (none: its default model), and `dir`. The prompt is already written:
-skip its prompt-writing step and send the file as stdin
+Invoke `relay:opencode` with the model hint, if any, and `dir`. The prompt is already
+written: skip its prompt-writing step and send the file as stdin
 (`opencode.sh ask '<dir>' '<model>' < '<prompt>'`). relay runs it within its
 auto-approval policy or asks the user to approve, before sending or after stopping
 mid-run; keep `dir` until relay is done, as it may continue the session. A review

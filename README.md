@@ -8,7 +8,7 @@ A shared Claude Code plugin marketplace of small utilities. Enable only the plug
 | | `spawn` | `/spawn <folder>` | Start Claude with Remote Control in a detached tmux session in a folder (path, or a word resolved via `z` then `find`, approved by you), named `<user>@<host>-<folder>` in the Claude app. Refuses a folder where a session is open (tmux or the Claude app); offers a second one in a new git worktree |
 | | `revive` | `/revive [days]` | List the Remote Control sessions that stopped (crash, killed tmux session, exit) and restart the ones you pick, resuming each conversation |
 | | `scratch` | `/scratch <name> [purpose]` | Create `~/scratch/<name>` with its `README.md` and start Claude with Remote Control there in a detached tmux session, trusting the new folder (an existing one never) |
-| | `opencode` | `/opencode [<model-hint>] <request>` | Send a read-only prompt to another model through opencode (model matched from `opencode models`, or the default model) and check its reply. Calls within the auto-approval policy (Gemini, under a cost limit) run without asking; any other needs your approval, which covers the session up to a cost ceiling, then asks again. Default model and policy: [settings](#settings) |
+| | `opencode` | `/opencode [<model-hint>] <request>` | Send a read-only prompt to another model through opencode (model matched from `opencode models`, or the default model) and check its reply. Calls within the auto-approval policy (one provider, Gemini by default, under a cost limit) run without asking; any other needs your approval, which covers the session up to a cost ceiling, then asks again. Default model and policy: [settings](#settings) |
 | `modes` | `chat` | `/chat` | Read-only discussion mode: read files, search the web, no code changes |
 | | `wait` | `/wait` | Present a plan and wait for confirmation before implementing |
 | | `go` | `/go` | Finisher: simplify, test end-to-end, code-review, then deliver as the repository takes changes (push to its default branch, or a pull request into it or its development branch), worked out from its instructions, branches and rules; `/go local` stops before committing |
@@ -71,9 +71,9 @@ OPENCODE_AUTO_MAX_USD=3
 SPAWN_FIND_PRUNED_NAMES=.* node_modules go R target venv
 ```
 
-The file is parsed, never run. A malformed line, an unknown or repeated key, or a value
-of the wrong kind stops the script that reads it, naming the line; so does a file that
-another user can write. Its path comes from the user database (`getent passwd`), not
+The file is parsed, never run. A malformed line, an unknown or repeated key, or a file
+that another user can write stops every script that reads it; a value of the wrong kind
+stops the scripts that use its key. The message names the line. Its path comes from the user database (`getent passwd`), not
 from `$HOME` or `$XDG_CONFIG_HOME`.
 
 A **preference** can also be set for one command through the environment, as
