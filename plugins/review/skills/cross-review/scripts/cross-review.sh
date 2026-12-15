@@ -8,8 +8,8 @@
 #     Writes tmp/cross-review/<name>/{change.diff,prompt.md}, scans the prompt with
 #     gitleaks, and checks out the head in tmp/cross-review/<name>/tree (a detached
 #     worktree), so the model reads the code under review and no git-ignored file.
-#     Prints key=value lines: name, dir (the folder the model reads), prompt, lines
-#     (changed lines), model (always neon) and reason.
+#     Prints key=value lines: name, dir (the folder the model reads), prompt and lines
+#     (changed lines).
 #   cross-review.sh cleanup <name>
 #     Removes tmp/cross-review/<name> and its worktree.
 # Exit codes: 0 done, 1 error, 3 nothing to review, 4 gitleaks found a secret, 64 usage.
@@ -104,9 +104,7 @@ prepare() {
   local lines
   lines=$(count_changed_lines "$diff")
   finish_run "$work" "$head"
-  printf 'name=%s\ndir=%s\nprompt=%s\nlines=%s\nmodel=%s\nreason=%s\n' \
-    "$name" "$PWD/$work/tree" "$PWD/$prompt" "$lines" "$REVIEW_MODEL" \
-    "the default model, whatever the change"
+  printf 'name=%s\ndir=%s\nprompt=%s\nlines=%s\n' "$name" "$PWD/$work/tree" "$PWD/$prompt" "$lines"
 }
 
 (($# >= 1)) || usage

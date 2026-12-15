@@ -8,10 +8,6 @@
 # shellcheck disable=SC2034  # used by the callers
 readonly REVIEW_PATHSPEC=(. ':(exclude)*.lock' ':(exclude)*package-lock.json'
   ':(exclude)*pnpm-lock.yaml' ':(exclude)*go.sum' ':(exclude)*.min.*')
-# The model for every review (Gemini 4 Neon), decided 2026-11-23 (cross-review's
-# SKILL.md, "Pick the model").
-# shellcheck disable=SC2034  # used by the callers
-readonly REVIEW_MODEL=neon
 readonly GITLEAKS_LEAK_EXIT=10
 
 # Prints an error and exits, with code 1 unless given.

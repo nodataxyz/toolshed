@@ -10,8 +10,8 @@
 #     Writes tmp/design-review/<name>/prompt.md (criteria.md, the scope, your assessment),
 #     scans it with gitleaks, and checks out the head in tmp/design-review/<name>/tree (a
 #     detached worktree), so the model reads the feature's code and no git-ignored file.
-#     Prints key=value lines: name, dir (the folder the model reads), prompt, files
-#     (files the range touches), model (always neon).
+#     Prints key=value lines: name, dir (the folder the model reads), prompt and files
+#     (files the range touches).
 #   design-review.sh cleanup <name>
 #     Removes tmp/design-review/<name> and its worktree.
 # Exit codes: 0 done, 1 error, 3 nothing to review, 4 gitleaks found a secret, 64 usage.
@@ -63,8 +63,7 @@ prepare() {
 
   scan_prompt "$prompt"
   finish_run "$work" "$head"
-  printf 'name=%s\ndir=%s\nprompt=%s\nfiles=%s\nmodel=%s\n' \
-    "$name" "$PWD/$work/tree" "$PWD/$prompt" "$file_count" "$REVIEW_MODEL"
+  printf 'name=%s\ndir=%s\nprompt=%s\nfiles=%s\n' "$name" "$PWD/$work/tree" "$PWD/$prompt" "$file_count"
 }
 
 (($# >= 1)) || usage
