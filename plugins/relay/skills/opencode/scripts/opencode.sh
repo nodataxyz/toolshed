@@ -23,14 +23,19 @@
 # approval (the message says why), 64 usage.
 set -euo pipefail
 
-# The policy, in one place, in whole USD for a session's total:
-# - DEFAULT_MODEL: the model used when none is named;
+# The policy, from toolshed's settings file (../../../scripts/config.sh), in whole USD
+# for a session's total:
+# - DEFAULT_MODEL: the model used when none is named (a preference);
 # - without approval, only AUTO_PROVIDER's models run, up to AUTO_MAX_USD;
 # - with n approvals, any model with a price runs, up to n * APPROVAL_MAX_USD.
-readonly DEFAULT_MODEL=google/gemini-4-neon
-readonly AUTO_PROVIDER=google
-readonly AUTO_MAX_USD=2
-readonly APPROVAL_MAX_USD=5
+# The last three are limits: the file sets them, never the environment.
+# shellcheck source=SCRIPTDIR/../../../scripts/config.sh
+source "$(dirname "$(realpath "$0")")/../../../scripts/config.sh"
+load_settings
+readonly DEFAULT_MODEL=${SETTINGS[OPENCODE_DEFAULT_MODEL]}
+readonly AUTO_PROVIDER=${SETTINGS[OPENCODE_AUTO_PROVIDER]}
+readonly AUTO_MAX_USD=${SETTINGS[OPENCODE_AUTO_MAX_USD]}
+readonly APPROVAL_MAX_USD=${SETTINGS[OPENCODE_APPROVAL_MAX_USD]}
 
 # opencode has no cost cap, so this script bounds each step before it is sent:
 # output capped at STEP_OUTPUT_TOKENS (reasoning included; opencode continues a
@@ -168,9 +173,10 @@ check_policy() {
 
 # A reasoning model on a long review can think for half an hour before its first byte,
 # so there is no deadline for the reply to start (opencode's is 5 minutes): a provider
-# failure still comes back as an error at once. Streamed chunks may be 2 hours apart
-# (opencode's limit is 15 minutes, and takes no "none").
-readonly CHUNK_TIMEOUT_MINUTES=120
+# failure still comes back as an error at once. Streamed chunks may be
+# CHUNK_TIMEOUT_MINUTES apart, a setting (2 hours by default; opencode's limit is 15
+# minutes, and takes no "none").
+readonly CHUNK_TIMEOUT_MINUTES=${SETTINGS[OPENCODE_CHUNK_TIMEOUT_MINUTES]}
 
 # Print a run's opencode config: the agent, the timeouts and the output cap.
 run_config() {

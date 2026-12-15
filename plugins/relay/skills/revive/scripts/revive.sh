@@ -22,7 +22,10 @@ set -Eeuo pipefail
 trap '((BASH_SUBSHELL == 0)) && echo "revive: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 readonly PROJECTS_DIR=$HOME/.claude/projects
-readonly DEFAULT_DAYS=3
+# shellcheck source=SCRIPTDIR/../../../scripts/config.sh
+source "$(dirname "$(realpath "$0")")/../../../scripts/config.sh"
+load_settings
+readonly DEFAULT_DAYS=${SETTINGS[REVIVE_DEFAULT_DAYS]}
 readonly SHELLS_PATTERN='^(bash|zsh|sh|fish)$'
 readonly EXIT_BUSY=4
 spawn_script=$(dirname "$(realpath "$0")")/../../spawn/scripts/spawn.sh

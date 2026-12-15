@@ -1,6 +1,6 @@
 ---
 name: scratch
-description: Create a scratch topic folder, ~/scratch/<name>, with its README.md (purpose, issue), and start Claude with Remote Control in it in a detached tmux session (as spawn does), trusting the new folder without a prompt. Takes a name and an optional one-line purpose. Use when the user asks for a scratch folder or a scratch session, or types "/scratch <name>".
+description: Create a scratch topic folder, ~/scratch/<name> (or under the SCRATCH_ROOT setting), with its README.md (purpose, issue), and start Claude with Remote Control in it in a detached tmux session (as spawn does), trusting the new folder without a prompt. Takes a name and an optional one-line purpose. Use when the user asks for a scratch folder or a scratch session, or types "/scratch <name>".
 argument-hint: <name> [purpose]
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/scratch.sh *)
 ---
@@ -28,5 +28,6 @@ never add a flag, retry with one, or call spawn on this folder yourself.
 - Exit 64, 5 (the session name is taken) or 6 (the folder exists): nothing was done.
   Relay the message; for 6, `/spawn` opens the folder and asks before trusting.
 - Any other code: relay the error. The folder may exist already and no session runs, so
-  do not rerun `/scratch` with that name; `/spawn ~/scratch/<name> --trust` finishes it
+  do not rerun `/scratch` with that name; `/spawn <folder> --trust` on the folder it named
+  (`~/scratch/<name>` unless the `SCRATCH_ROOT` setting moves it) finishes it
   once the user agrees (the folder holds only its README).

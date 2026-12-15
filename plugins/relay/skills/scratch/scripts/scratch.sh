@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Create a scratch topic folder, ~/scratch/<name>, with a README.md (purpose, issue), and
-# start Claude with Remote Control in it through spawn.sh, answering its trust prompt:
-# the folder was created a moment ago and holds only that README. A folder that already
-# exists is never touched, so never trusted this way.
+# Create a scratch topic folder, $SCRATCH_ROOT/<name> (a setting, ~/scratch by default),
+# with a README.md (purpose, issue), and start Claude with Remote Control in it through
+# spawn.sh, answering its trust prompt: the folder was created a moment ago and holds
+# only that README. A folder that already exists is never touched, so never trusted
+# this way.
 #
 #   scratch.sh <name> <<'PURPOSE'
 #   <one line, optional>
@@ -14,7 +15,10 @@
 set -euo pipefail
 LC_ALL=C   # [a-z] is ASCII in the name check; not exported, so spawn keeps the locale
 
-readonly SCRATCH_ROOT=$HOME/scratch
+# shellcheck source=SCRIPTDIR/../../../scripts/config.sh
+source "$(dirname "$(realpath "$0")")/../../../scripts/config.sh"
+load_settings
+readonly SCRATCH_ROOT=${SETTINGS[SCRATCH_ROOT]}
 readonly EXIT_NAME_TAKEN=5 EXIT_FOLDER_EXISTS=6
 # Seconds to wait for the purpose on stdin before going on without one.
 readonly PURPOSE_READ_SECONDS=5

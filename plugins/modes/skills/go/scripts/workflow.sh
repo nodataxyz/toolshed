@@ -5,8 +5,9 @@
 #     current_branch       the branch checked out ("" when detached)
 #     default_branch       the remote's default branch, the production one when a
 #                          development branch exists
-#     development_branch   the first of staging, develop, dev on the remote, or "": a
-#                          name, not proof of a development branch
+#     development_branch   the first of the GO_DEVELOPMENT_BRANCH_NAMES setting (by
+#                          default staging, develop, dev) on the remote, or "": a name,
+#                          not proof of a development branch
 #     permission           your permission on GitHub (ADMIN, MAINTAIN, WRITE, TRIAGE,
 #                          READ), or unknown (another host, or gh missing)
 #     default_requires_pr  true or false, a hint: an active ruleset or branch protection
@@ -19,8 +20,12 @@
 # a remote named origin.
 set -euo pipefail
 
-# Branch names a development branch usually has, first match wins.
-readonly DEVELOPMENT_BRANCH_NAMES=(staging develop dev)
+# Branch names a development branch usually has, first match wins (a setting).
+# shellcheck source=SCRIPTDIR/../../../scripts/config.sh
+source "$(dirname "$(realpath "$0")")/../../../scripts/config.sh"
+load_settings
+read -ra DEVELOPMENT_BRANCH_NAMES <<<"${SETTINGS[GO_DEVELOPMENT_BRANCH_NAMES]}"
+readonly DEVELOPMENT_BRANCH_NAMES
 readonly EXIT_NO_REMOTE=3
 
 die() { echo "workflow.sh: $*" >&2; exit 1; }
@@ -36,7 +41,10 @@ remote_heads=$(git ls-remote --symref origin HEAD "${DEVELOPMENT_BRANCH_NAMES[@]
 default_branch=$(awk '$1 == "ref:" && $3 == "HEAD" { sub("refs/heads/", "", $2); print $2 }' <<<"$remote_heads")
 development_branch=''
 for name in "${DEVELOPMENT_BRANCH_NAMES[@]}"; do
-  if grep -qE $'\trefs/heads/'"$name"'$' <<<"$remote_heads"; then development_branch=$name; break; fi
+  if awk -v ref="refs/heads/$name" '$1 != "ref:" && $2 == ref { found = 1 } END { exit !found }' <<<"$remote_heads"; then
+    development_branch=$name
+    break
+  fi
 done
 
 permission=unknown default_requires_pr=unknown open_pull_request=''

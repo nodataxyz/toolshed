@@ -13,8 +13,11 @@ request. Unsure where the hint ends → ask the user.
 `<dir>` below is the folder the request is about: the model can read it.
 
 The default model and the cost policy (the provider and limit without approval, the
-ceiling an approval covers, in USD) live in one place: the constants at the top of
-`scripts/opencode.sh`, which enforces them on every call.
+ceiling an approval covers, in USD) are settings in `~/.config/toolshed/config`
+(toolshed's README, Settings: `OPENCODE_*`), which `scripts/opencode.sh` reads and
+enforces on every call. The policy keys are limits: only the user changes them, in that
+file; the environment cannot. Never write that file yourself: when the user wants a
+change, give them the line to put in it.
 
 ## 1. Resolve the model
 

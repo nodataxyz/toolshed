@@ -8,7 +8,7 @@ A shared Claude Code plugin marketplace of small utilities. Enable only the plug
 | | `spawn` | `/spawn <folder>` | Start Claude with Remote Control in a detached tmux session in a folder (path, or a word resolved via `z` then `find`, approved by you), named `<user>@<host>-<folder>` in the Claude app. Refuses a folder where a session is open (tmux or the Claude app); offers a second one in a new git worktree |
 | | `revive` | `/revive [days]` | List the Remote Control sessions that stopped (crash, killed tmux session, exit) and restart the ones you pick, resuming each conversation |
 | | `scratch` | `/scratch <name> [purpose]` | Create `~/scratch/<name>` with its `README.md` and start Claude with Remote Control there in a detached tmux session, trusting the new folder (an existing one never) |
-| | `opencode` | `/opencode [<model-hint>] <request>` | Send a read-only prompt to another model through opencode (model matched from `opencode models`, or the default model) and check its reply. Calls within the auto-approval policy (Gemini, under a cost limit) run without asking; any other needs your approval, which covers the session up to a cost ceiling, then asks again. Default model and policy: the top of `scripts/opencode.sh` |
+| | `opencode` | `/opencode [<model-hint>] <request>` | Send a read-only prompt to another model through opencode (model matched from `opencode models`, or the default model) and check its reply. Calls within the auto-approval policy (Gemini, under a cost limit) run without asking; any other needs your approval, which covers the session up to a cost ceiling, then asks again. Default model and policy: [settings](#settings) |
 | `modes` | `chat` | `/chat` | Read-only discussion mode: read files, search the web, no code changes |
 | | `wait` | `/wait` | Present a plan and wait for confirmation before implementing |
 | | `go` | `/go` | Finisher: simplify, test end-to-end, code-review, then deliver as the repository takes changes (push to its default branch, or a pull request into it or its development branch), worked out from its instructions, branches and rules; `/go local` stops before committing |
@@ -59,6 +59,50 @@ skill: both would manage open items. Design: [`plugins/memo/ARCHITECTURE.md`](pl
 
 Skills answer to their bare name (`/go`) unless another skill uses it; then use `/<plugin>:<skill>`,
 e.g. `/modes:go`.
+
+## Settings
+
+The scripts read one file, `~/.config/toolshed/config`, so you change a setting without
+a pull request. No file, or no line for a key: its default.
+
+```
+# A comment. One KEY=value per line, the value as written: no quotes, no $variables.
+OPENCODE_AUTO_MAX_USD=3
+SPAWN_FIND_PRUNED_NAMES=.* node_modules go R target venv
+```
+
+The file is parsed, never run. A malformed line, an unknown or repeated key, or a value
+of the wrong kind stops the script that reads it, naming the line; so does a file that
+another user can write. Its path comes from the user database (`getent passwd`), not
+from `$HOME` or `$XDG_CONFIG_HOME`.
+
+A **preference** can also be set for one command through the environment, as
+`TOOLSHED_<key>` (`TOOLSHED_REVIVE_DEFAULT_DAYS=7`), which wins over the file. A **limit**
+comes from the file only: `TOOLSHED_<key>` is ignored, with a warning, so no command
+can raise it. dixie's `settings.json` makes Claude Code ask you before any write to
+`~/.config/toolshed/**`; that guards Claude Code's file tools, it is no sandbox: the
+file stays yours to edit.
+
+| Key | Kind | Default | Scope | Used by |
+|---|---|---|---|---|
+| `OPENCODE_DEFAULT_MODEL` | model | `google/gemini-4-neon` | preference | `opencode` without a hint, `cross-review`, `design-review` |
+| `OPENCODE_CHUNK_TIMEOUT_MINUTES` | count | `120` | preference | `opencode`: longest wait between two streamed chunks |
+| `OPENCODE_AUTO_PROVIDER` | provider | `google` | limit | `opencode`: the only provider whose models run without approval |
+| `OPENCODE_AUTO_MAX_USD` | usd | `2` | limit | `opencode`: a session's total without approval |
+| `OPENCODE_APPROVAL_MAX_USD` | usd | `5` | limit | `opencode`: what each approval adds to a session's limit |
+| `SPAWN_FIND_MAX_DEPTH` | count | `5` | preference | `spawn`: how deep `find` looks under `~` |
+| `SPAWN_FIND_PRUNED_NAMES` | globs | `.* node_modules go R target` | preference | `spawn`: folder names `find` skips |
+| `REVIVE_DEFAULT_DAYS` | count | `3` | preference | `revive`: days to look back without an argument |
+| `SCRATCH_ROOT` | path | `~/scratch` | preference | `scratch`: where topics are created |
+| `GO_DEVELOPMENT_BRANCH_NAMES` | branches | `staging develop dev` | preference | `go`: names a development branch may have, first found wins |
+
+Kinds: **count** a whole number from 1; **usd** whole USD, 0 allowed; **model** a
+`provider/model` id as `opencode models` lists it; **provider** the part before the
+`/`; **path** an absolute path; **globs** and **branches** names separated by spaces
+(`find -name` patterns; branch names).
+
+The reader is `plugins/relay/scripts/config.sh`; `modes` carries an identical copy, as a
+plugin is installed alone (`plugins/relay/tests/settings.sh` checks they match).
 
 ## Layout
 

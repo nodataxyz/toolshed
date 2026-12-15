@@ -30,9 +30,13 @@ set -Eeuo pipefail
 # x="$(f)" where f can die takes "|| exit", so die's message is not followed by this one.
 trap '((BASH_SUBSHELL == 0)) && echo "spawn: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
-# Depth and pruned names for find: hidden dirs and tool-managed or build trees.
-FIND_MAX_DEPTH=5
-FIND_PRUNED_NAMES=('.*' node_modules go R target)
+# shellcheck source=SCRIPTDIR/../../../scripts/config.sh
+source "$(dirname "$(realpath "$0")")/../../../scripts/config.sh"
+load_settings
+# Depth and pruned names for find (settings): by default, hidden dirs and tool-managed
+# or build trees.
+FIND_MAX_DEPTH=${SETTINGS[SPAWN_FIND_MAX_DEPTH]}
+read -ra FIND_PRUNED_NAMES <<<"${SETTINGS[SPAWN_FIND_PRUNED_NAMES]}"
 # Seconds to wait for each expected screen before giving up and printing the pane.
 SCREEN_TIMEOUT_SECONDS=20
 # Seconds between two reads of the pane while waiting for a screen.
