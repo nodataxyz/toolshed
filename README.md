@@ -16,12 +16,12 @@ A shared Claude Code plugin marketplace of small utilities. Enable only the plug
 | | `questions` | `/questions [text\|path]`, or "ask me" with open questions | Turn open questions into a sequence of choices with options (recommended first), asked interactively; report the decisions |
 | `coding` | `python` | auto on `*.py` | Python conventions and tooling (uv, ruff, ty, polars) |
 | | `golang` | auto on `*.go` | Go conventions and tooling (mise, gofmt, go vet, staticcheck) |
-| `memo` | `todo` | `/todo`, and when work leaves something open | Track the project's open items in a managed `TODO.md` (`You`, `Now`, `Next`, `Later`), checked after every edit by a hook |
-| | `note` | `/note <title>` | Fleeting notes (research, design, work in progress), written only on request, until turned into docs |
-| `debrief` | `debrief` | `/debrief [session\|repo\|machine] [period]` | Report what was done today (or another period) in the session, the repository or across the machine: features, fixes, PRs and issues, unfinished work, from git, GitHub events and transcripts |
-| | `waiting` | `/waiting`, or "what's waiting on me" | List what waits on you in `nodataxyz` and `polygonteam`: pull requests with your review requested or approved for your merge, open `relay-console` pull requests (finn's go), and the `You` items of both notebooks' TODO files; read-only |
 | `review` | `cross-review` | `/cross-review [<pr> \| <base>..<head>] [<model-hint>]` | A pull request or diff reviewed by another model family (relay's `opencode`), every finding verified; posted to the PR only on your approval |
 | | `design-review` | `/design-review <base>..<head> [<design-ref>...] [<model-hint>]` | A feature's design across its pull requests: your assessment, then another model family's counter, every claim verified |
+
+Open items, notes and debriefs moved to [`nodataxyz/mneme`](https://github.com/nodataxyz/mneme), as one plugin:
+add the marketplace (`claude plugin marketplace add nodataxyz/mneme`), then replace `memo@toolshed`
+and `debrief@toolshed` with `memo@mneme`. `/waiting` became `/triage`.
 
 ## Install
 
@@ -36,8 +36,7 @@ Add to `~/.claude/settings.json`, keeping only the plugins you want:
     "relay@toolshed": true,
     "modes@toolshed": true,
     "coding@toolshed": true,
-    "memo@toolshed": true,
-    "debrief@toolshed": true
+    "review@toolshed": true
   }
 }
 ```
@@ -50,12 +49,7 @@ claude plugin install relay@toolshed   # repeat per plugin
 ```
 
 `opencode` needs [opencode](https://opencode.ai), `jq` and `sqlite3`; provider keys come from opencode
-(`opencode auth login`). It reads model prices from the models catalog opencode keeps, and runs opencode only with `--standalone`, never its background service. `debrief` reads GitHub through `gh` when it is logged in; `waiting` also reads the `nodataxyz` and `polygonteam` notebook stores, wherever folio keeps them. `memo` needs [folio](https://github.com/dixie6502/folio) on `PATH`, and `note` needs `wkref` for
-its links. Every `TODO.md` and note lives in the current folder's folio notebook, outside the
-clones: the owner's `notebooks/` store (the owner's notes repository, cloned where folio
-looks for it), or a local `notes/` folder elsewhere. folio's `folio-sync` service
-syncs the stores; `memo` never commits. Do not enable it next to another plugin that ships a `todo`
-skill: both would manage open items. Design: [`plugins/memo/ARCHITECTURE.md`](plugins/memo/ARCHITECTURE.md).
+(`opencode auth login`). It reads model prices from the models catalog opencode keeps, and runs opencode only with `--standalone`, never its background service.
 
 Skills answer to their bare name (`/go`) unless another skill uses it; then use `/<plugin>:<skill>`,
 e.g. `/modes:go`.
