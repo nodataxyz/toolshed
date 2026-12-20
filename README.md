@@ -8,6 +8,7 @@ A shared Claude Code plugin marketplace of small utilities. Enable only the plug
 | | `spawn` | `/spawn <folder>` | Start Claude with Remote Control in a detached tmux session in a folder (path, or a word resolved via `z` then `find`, approved by you), named `<user>@<host>-<folder>` in the Claude app. Refuses a folder where a session is open (tmux or the Claude app); offers a second one in a new git worktree |
 | | `revive` | `/revive [days]` | List the Remote Control sessions that stopped (crash, killed tmux session, exit) and restart the ones you pick, resuming each conversation |
 | | `scratch` | `/scratch <name> [purpose]` | Create `~/scratch/<name>` (the `SCRATCH_ROOT` setting) with its `README.md` and start Claude with Remote Control there in a detached tmux session, trusting the new folder (an existing one never) |
+| | `reload` | `/reload <plugin>@<marketplace> [--under <folder>]` | Update a plugin, then type `/reload-plugins` into each running Claude session in tmux (a busy one queues it); skip those with unsent text or a dialog open, list those outside tmux (Remote Control sessions of the Claude app) for you to reload there |
 | | `opencode` | `/opencode [<model-hint>] <request>` | Send a read-only prompt to another model through opencode (model matched from `opencode models`, or the default model) and check its reply. Calls within the auto-approval policy (one provider, Gemini by default, under a cost limit) run without asking; any other needs your approval, which covers the session up to a cost ceiling, then asks again. Default model and policy: [settings](#settings) |
 | `modes` | `chat` | `/chat` | Read-only discussion mode: read files, search the web, no code changes |
 | | `wait` | `/wait` | Present a plan and wait for confirmation before implementing |
@@ -47,6 +48,8 @@ Or from the CLI:
 claude plugin marketplace add nodataxyz/toolshed
 claude plugin install relay@toolshed   # repeat per plugin
 ```
+
+`reload` needs `jq` and `tmux`.
 
 `opencode` needs [opencode](https://opencode.ai), `jq` and `sqlite3`; provider keys come from opencode
 (`opencode auth login`). It reads model prices from the models catalog opencode keeps, and runs opencode only with `--standalone`, never its background service.

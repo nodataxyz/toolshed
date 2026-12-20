@@ -1,0 +1,12 @@
+
+[49m────────────────────────────────────────────────────────────────────────────────
+  [1mAsk [0;2m[37m· [0mDrink
+
+  Do you prefer tea or coffee?
+  [94m❯ [2m[37m1. [0m[94mCoffee[39m
+[94m       [2m[37mCoffee[0m
+    [2m[37m2. [0mTea
+       [2m[37mTea[0m
+    [2m[37m3. [0m[37mType something else[39m
+
+  [2m[37m↑/↓ to navigate · enter to select · esc to cancel[0m
