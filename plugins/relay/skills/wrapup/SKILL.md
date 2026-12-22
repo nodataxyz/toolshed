@@ -45,7 +45,7 @@ sessions were asked, and end the turn: each reply, and the end of the limit, wak
 
 ## 3. Close those that are ready
 
-On each `ready to close` reply from a session whose place is not `app` or `terminal`:
+On each `ready to close` reply (several at once: run the calls in parallel):
 
 ```
 ${CLAUDE_SKILL_DIR}/scripts/wrapup.sh close <pid> <session id> ['<resume note>']
@@ -55,11 +55,12 @@ Take the pid and session id from the inventory, by the sender's name (or the pid
 address). Leave the note out when it said none. Use a 120000 ms timeout: it waits for the
 session to be idle, types `/exit`, and waits for it to end. It prints
 `<closed|open><TAB><name><TAB><detail>`: `open` was not closed, the detail says why
-(unsent text, a dialog, a notice, copy mode). Exit 1: relay the error; when the note does
+(not in tmux, unsent text, a dialog, a notice, copy mode). Exit 1: relay the error; when the note does
 not exist, ask that session once for the right path. Never retry an `open` one, nor type
 into its pane yourself: the user closes it.
 
-Go on when every session has answered or the 15 minutes are over, whichever is first. A
+Go on when every session has answered (then stop the `sleep` task) or the 15 minutes are
+over. A
 session still silent or busy then stays open; if it answers later, list it, do not close it.
 
 ## 4. Close the tmux sessions left at a shell

@@ -1,5 +1,5 @@
 # The tmux pane of a running Claude session: finding it, reading its input box, typing a
-# command into it. Sourced by reload and wrapup.
+# command into it. Sourced by reload and wrapup, which define die.
 # shellcheck shell=bash
 #
 # A session's pane comes from Claude's registry (~/.claude/sessions/<pid>.json, field
@@ -17,6 +17,7 @@ readonly FOOTER_MAX_LINES=6
 # Ends the choices of a notice ("Heads up · …") shown right above the input box: the box
 # looks usable, but Enter does nothing until the notice is answered.
 readonly NOTICE_DISMISS_TEXT='0: Dismiss'
+readonly EXIT_NOTICE=2
 readonly NO_BREAK_SPACE=$'\xc2\xa0'
 # Separates the two forms of a screen line.
 readonly SEPARATOR=$'\x1f'
@@ -74,11 +75,12 @@ screen_lines() {
 }
 
 # Prints the text in the input box at the bottom of pane <pane>, the prompt mark and
-# placeholders removed, lines joined; fails when the pane shows no such box. The box is
+# placeholders removed, lines joined; fails when the pane shows no such box, or a notice
+# right above it that holds its keys (EXIT_NOTICE). The box is
 # found on the lines as shown (a busy session dims its prompt mark), its text read
 # without the dim parts.
 input_text() {
-  local line plain=() undimmed=() last bottom index text=''
+  local line plain=() undimmed=() last bottom index above text=''
   while IFS= read -r line; do
     plain+=("${line%%"$SEPARATOR"*}")
     undimmed+=("${line#*"$SEPARATOR"}")
@@ -98,6 +100,11 @@ input_text() {
   done
   ((index > 0)) && [[ ${plain[index]} == "$PROMPT_MARK"* && ${plain[index - 1]} == "$RULE_PREFIX"* ]] ||
     return 1
+  above=$((index - 2))
+  while ((above >= 0)) && [[ -z ${plain[above]//[[:space:]$NO_BREAK_SPACE]/} ]]; do
+    above=$((above - 1))
+  done
+  ((above < 0)) || [[ ! ${plain[above]} =~ $NOTICE_DISMISS_TEXT[[:space:]]*$ ]] || return "$EXIT_NOTICE"
   undimmed[index]=${undimmed[index]#"$PROMPT_MARK"}
   for ((; index < bottom; index++)); do
     text+=" ${undimmed[index]//$NO_BREAK_SPACE/ }"
@@ -106,26 +113,19 @@ input_text() {
   echo "$text"
 }
 
-# Succeeds when a notice above the input box of pane <pane> holds its keys: the last
-# line of text above the box ends with its Dismiss choice.
-has_notice() {
-  tmux capture-pane -p -t "$1" | awk -v rule="$RULE_PREFIX" -v mark="$PROMPT_MARK" -v dismiss="$NOTICE_DISMISS_TEXT" '
-    index($0, mark) == 1 && index(previous, rule) == 1 { above = text }
-    index($0, rule) != 1 && NF { text = $0 }
-    { previous = $0 }
-    END { sub(/[[:space:]]+$/, "", above)
-          exit !(length(above) >= length(dismiss) && substr(above, length(above) - length(dismiss) + 1) == dismiss) }'
+# Prints session <pid>'s status from its registry file, nothing when it has none.
+session_status() {
+  jq -r '.status // ""' "$SESSIONS_DIR/$1.json" 2>/dev/null || true
 }
 
-# Prints session <pid>'s status from its registry file; fails unless it is one of the
-# <allowed status>es. Its input box takes keys when idle or busy (waiting: a dialog is open).
-status_among() {
-  local pid=$1 status allowed
-  shift
-  status=$(jq -r '.status // ""' "$SESSIONS_DIR/$pid.json" 2>/dev/null) || true
-  echo "$status"
-  for allowed in "$@"; do [[ $status == "$allowed" ]] && return 0; done
-  return 1
+# Prints "<pid><TAB><session id><TAB><name><TAB><folder>" per interactive session that
+# `claude agents` lists (<args>: its options). Control characters become spaces and an
+# empty field, which read would merge with the next, a -.
+claude_sessions() {
+  local sessions
+  sessions=$(claude agents --json "$@") || die "claude agents --json failed"
+  jq -r '.[] | select(.kind == "interactive") | [.pid, .sessionId, .name, .cwd]
+    | map(. // "" | tostring | gsub("[[:cntrl:]]"; " ") | if . == "" then "-" else . end) | @tsv' <<<"$sessions"
 }
 
 # Prints where session <pid> runs: its tmux pane (%<n>) when keys can be sent there, else
@@ -153,21 +153,24 @@ session_place() {
 }
 
 # Types <command> into pane <pane> of session <pid>, whose status must be one of the
-# <allowed status>es, and sends it once it reads back from the input. When it does not
+# <allowed status>es (idle, busy; waiting: a dialog is open), and sends it once it reads back from the input. When it does not
 # send it, prints why and fails.
 send_command() {
-  local pane=$1 pid=$2 command=$3 status text deadline
+  local pane=$1 pid=$2 command=$3 allowed status text deadline code=0
   shift 3
-  status=$(status_among "$pid" "$@") ||
-    { echo "status ${status:-unknown}: busy, or a dialog or prompt may be open"; return 1; }
-  text=$(input_text "$pane") ||
-    { echo "no empty input box at the bottom of its pane: a dialog or menu may be open"; return 1; }
-  # The draft itself is not printed: it may hold something pasted.
-  [[ -z $text ]] || { echo "unsent text in its input (${#text} characters)"; return 1; }
-  if has_notice "$pane"; then
+  allowed=" $* " status=$(session_status "$pid")
+  [[ -n $status && $allowed == *" $status "* ]] ||
+    { echo "status ${status:-unknown}: it is busy, or a dialog or prompt may be open"; return 1; }
+  text=$(input_text "$pane") || code=$?
+  if ((code == EXIT_NOTICE)); then
     echo "a notice above its input waits for an answer (0 dismisses it)"
     return 1
+  elif ((code != 0)); then
+    echo "no empty input box at the bottom of its pane: a dialog or menu may be open"
+    return 1
   fi
+  # The draft itself is not printed: it may hold something pasted.
+  [[ -z $text ]] || { echo "unsent text in its input (${#text} characters)"; return 1; }
   tmux send-keys -t "$pane" -l "$command"
   deadline=$((SECONDS + TYPED_TIMEOUT_SECONDS))
   until text=$(input_text "$pane") && [[ $text == "$command" ]]; do
@@ -177,7 +180,8 @@ send_command() {
     fi
     sleep "$POLL_SECONDS"
   done
-  status=$(status_among "$pid" "$@") ||
+  status=$(session_status "$pid")
+  [[ -n $status && $allowed == *" $status "* ]] ||
     { echo "status ${status:-unknown} once typed: $command left in its input, not sent"; return 1; }
   tmux send-keys -t "$pane" Enter
 }

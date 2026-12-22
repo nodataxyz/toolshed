@@ -114,10 +114,9 @@ command_sessions() {
   fi
   command -v jq >/dev/null || die "jq is not installed: it reads Claude's sessions"
   command -v tmux >/dev/null || die "tmux is not installed"
-  sessions=$(claude agents --json "${under[@]}") || die "claude agents --json failed"
-  # Control characters in a name or folder (a tab, a newline) become spaces; an empty
-  # field, which read would merge with the next, a -.
+  sessions=$(claude_sessions "${under[@]}") || exit
   while IFS=$'\t' read -r pid session_id name folder; do
+    [[ -n $pid ]] || continue
     # A command failing midway (the pane closed) ends that subshell, not the run.
     IFS=$'\t' read -r pane result detail < <(reload_session "$pid" "$session_id") || true
     if [[ -z $result ]]; then
@@ -125,9 +124,7 @@ command_sessions() {
     fi
     if is_descendant $$ "$pid"; then detail="this session${detail:+; $detail}"; fi
     printf '%s\t%s\t%s\t%s\t%s\n' "$result" "$name" "$pane" "$folder" "$detail"
-  done < <(jq -r '.[] | select(.kind == "interactive")
-    | [.pid, .sessionId, .name, .cwd] | map(. // "" | tostring | gsub("[[:cntrl:]]"; " ") | if . == "" then "-" else . end) | @tsv' \
-    <<<"$sessions")
+  done <<<"$sessions"
 }
 
 case "${1:-}" in

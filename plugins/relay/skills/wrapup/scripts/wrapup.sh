@@ -2,23 +2,17 @@
 # Close the running Claude sessions once they have saved their work. SKILL.md drives it:
 # it asks each session to wrap up, then closes the ones that answer ready.
 #
-#   wrapup.sh inventory                      Print, tab-separated, per Claude session:
-#                                            "claude <pid> <session id> <name> <place>
-#                                            <status> <folder>", place being this (the
-#                                            caller), a tmux pane (%<n>), app, terminal or
-#                                            unreachable; then per tmux session without
-#                                            Claude: "tmux <name> <idle|running> <folder>".
+#   wrapup.sh inventory              List the Claude sessions, and the tmux sessions
+#                                    without Claude.
 #   wrapup.sh close <pid> <session-id> [<resume-note>]
-#                                            Type /exit into that session's pane, once it is
-#                                            idle, and add it to the list resume reads;
-#                                            print "<closed|open><TAB><name><TAB><detail>".
-#   wrapup.sh close-tmux                     Close each tmux session whose panes run only a
-#                                            shell with nothing in it; print
-#                                            "<closed|open><TAB><name><TAB><detail>".
-#   wrapup.sh check <folder>...              Print "<folder><TAB><finding>" per uncommitted or
-#                                            unpushed work, stash or extra worktree left.
+#                                    Type /exit into that session's pane, once it is idle,
+#                                    and add it to the list resume reads.
+#   wrapup.sh close-tmux             Close the tmux sessions left at a shell.
+#   wrapup.sh check <folder>...      List the work left in each folder's repository.
 #
+# SKILL.md gives what each prints, tab-separated.
 # close never closes the caller. scripts/session-pane.sh says when keys may go to a pane.
+# shellcheck disable=SC2119  # claude_sessions takes claude's options, none needed here
 set -Eeuo pipefail
 # Name the command errexit stops on, so the script never exits without a message; once,
 # in the main shell (a failing command substitution is reported by its caller's line).
@@ -39,15 +33,6 @@ readonly EXIT_TIMEOUT_SECONDS=30
 
 die() { echo "wrapup: $*" >&2; exit 1; }
 
-# Prints "<pid><TAB><session id><TAB><name><TAB><folder>" per interactive Claude session;
-# control characters become spaces and an empty field a -, so read keeps the fields apart.
-claude_sessions() {
-  local sessions
-  sessions=$(claude agents --json) || die "claude agents --json failed"
-  jq -r '.[] | select(.kind == "interactive") | [.pid, .sessionId, .name, .cwd]
-    | map(. // "" | tostring | gsub("[[:cntrl:]]"; " ") | if . == "" then "-" else . end) | @tsv' <<<"$sessions"
-}
-
 # Succeeds when process <pid> is an interactive shell with nothing running in it.
 is_idle_shell() {
   local pid=$1 command arguments argument
@@ -61,35 +46,40 @@ is_idle_shell() {
   ! pgrep -P "$pid" >/dev/null
 }
 
-# Prints "<name><TAB><idle|running><TAB><folder>" per tmux session in which none of the
-# Claude processes <pid>... runs; idle when all its panes are idle shells.
+# Prints "<name><TAB><idle|running><TAB><folder>" per tmux session in which no Claude
+# session runs; idle when all its panes are idle shells.
 tmux_without_claude() {
-  local folder name pane_pid pid state sessions
-  sessions=$("$spawn_script" sessions) || exit
+  local claudes tmux_sessions pid folder name pane_pid state
+  local -A runs_claude=() # the pids of the Claude sessions and of their ancestors
+  claudes=$(claude_sessions) || exit
+  tmux_sessions=$("$spawn_script" sessions) || exit
+  while IFS=$'\t' read -r pid _; do
+    while [[ -n $pid ]] && ((pid > 1)); do
+      runs_claude[$pid]=1
+      pid=$(proc_stat_field "$pid" 4) || break
+    done
+  done <<<"$claudes"
   while IFS=$'\t' read -r folder name; do
     [[ -n $name ]] || continue
     state=idle
     while read -r pane_pid; do
-      for pid in "$@"; do
-        if is_descendant "$pid" "$pane_pid"; then continue 3; fi
-      done
+      [[ ! -v runs_claude[$pane_pid] ]] || continue 2
       is_idle_shell "$pane_pid" || state=running
     done < <(tmux list-panes -s -t "=$name" -F '#{pane_pid}')
     printf '%s\t%s\t%s\n' "$name" "$state" "$folder"
-  done <<<"$sessions"
+  done <<<"$tmux_sessions"
 }
 
 command_inventory() {
-  local sessions pid session_id name folder place status pids=()
+  local sessions pid session_id name folder place status
   sessions=$(claude_sessions) || exit
   while IFS=$'\t' read -r pid session_id name folder; do
     [[ -n $pid ]] || continue
-    pids+=("$pid")
     if is_descendant $$ "$pid"; then place=this; else place=$(session_place "$pid" | cut -f1); fi
-    status=$(status_among "$pid") || true
+    status=$(session_status "$pid")
     printf 'claude\t%s\t%s\t%s\t%s\t%s\t%s\n' "$pid" "$session_id" "$name" "$place" "${status:--}" "$folder"
   done <<<"$sessions"
-  tmux_without_claude "${pids[@]}" | sed 's/^/tmux\t/'
+  tmux_without_claude | sed 's/^/tmux\t/'
 }
 
 command_close() {
@@ -108,7 +98,7 @@ command_close() {
   fi
   tmux_name=$(tmux display-message -p -t "$place" '#{session_name}')
   deadline=$((SECONDS + IDLE_TIMEOUT_SECONDS))
-  until status_among "$pid" idle >/dev/null || ((SECONDS >= deadline)); do sleep "$POLL_SECONDS"; done
+  until [[ $(session_status "$pid") == idle ]] || ((SECONDS >= deadline)); do sleep "$POLL_SECONDS"; done
   reason=$(send_command "$place" "$pid" "$EXIT_COMMAND" idle) ||
     { printf 'open\t%s\t%s\n' "$name" "$reason"; return; }
   deadline=$((SECONDS + EXIT_TIMEOUT_SECONDS))
@@ -126,10 +116,8 @@ command_close() {
 }
 
 command_close_tmux() {
-  local sessions pids lines name state folder
-  sessions=$(claude_sessions) || exit
-  mapfile -t pids < <(cut -f1 <<<"$sessions")
-  lines=$(tmux_without_claude "${pids[@]}") || exit
+  local lines name state folder
+  lines=$(tmux_without_claude) || exit
   while IFS=$'\t' read -r name state folder; do
     [[ -n $name ]] || continue
     if [[ $state == idle ]]; then

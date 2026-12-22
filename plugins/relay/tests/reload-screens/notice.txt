@@ -1,0 +1,9 @@
+✻ Brewed for 37s · done 2:04 AM
+
+  Heads up · Something the user
+  should know.
+  1: Learn more   2: Knew this already   0: Dismiss
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · PR #12
