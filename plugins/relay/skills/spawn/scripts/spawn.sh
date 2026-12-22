@@ -12,9 +12,10 @@ set -Eeuo pipefail
 #   spawn.sh claude-sessions        Print "<pid><TAB><folder><TAB><session id><TAB><name>"
 #                                   per running Claude session (claude agents).
 #   spawn.sh worktree <dir> <name>  Add a git worktree for a second session; print it.
-#   spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>]
+#   spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>] [--prompt <text>]
 #                                   Create the session, start Claude (resuming that
-#                                   conversation if given), print the pane.
+#                                   conversation, sending it that first prompt, if
+#                                   given), print the pane.
 #
 # lookup/find print one "<source><TAB><dir>" line per candidate, source being
 # path, z or find. The caller approves z and find results before start.
@@ -299,7 +300,7 @@ require_session_name() {
 }
 
 command_start() {
-  local dir name="" resume_id="" screen remote_control_name is_trust_allowed=false
+  local dir name="" resume_id="" prompt="" screen remote_control_name is_trust_allowed=false
   dir="$(resolve_dir "$1")" || exit
   shift
   while (($# > 0)); do
@@ -317,7 +318,14 @@ command_start() {
         resume_id="$2"
         shift
         ;;
-      *) die "unknown start option: $1 (--trust, --name <name>, --resume <session-id>)" ;;
+      --prompt)
+        # Typed on a shell line; claude would read a leading - as an option.
+        [[ $# -ge 2 && -n "$2" && "$2" != -* && "$2" != *[[:cntrl:]]* ]] ||
+          die "--prompt needs one line of text, not starting with -"
+        prompt="$2"
+        shift
+        ;;
+      *) die "unknown start option: $1 (--trust, --name <name>, --resume <session-id>, --prompt <text>)" ;;
     esac
     shift
   done
@@ -340,7 +348,7 @@ command_start() {
   remote_control_name="$(id -un)@$(hostname -s)-$name"
   # Interactive shell first, so bashrc (mise, direnv) loads before claude runs.
   new_tmux_session "$name" "$dir"
-  tmux send-keys -t "=$name:" -l "claude --remote-control $(printf '%q' "$remote_control_name")${resume_id:+ --resume $resume_id}"
+  tmux send-keys -t "=$name:" -l "claude --remote-control $(printf '%q' "$remote_control_name")${resume_id:+ --resume $resume_id}${prompt:+ $(printf '%q' "$prompt")}"
   tmux send-keys -t "=$name:" Enter
 
   screen="$(wait_for_screen "$name" "$REMOTE_CONTROL_ACTIVE_TEXT" "$TRUST_PROMPT_YES_TEXT")"
@@ -367,7 +375,7 @@ command_start() {
   echo "Attach: tmux attach -t $name"
 }
 
-usage="usage: spawn.sh lookup|find|name <arg> | spawn.sh sessions | spawn.sh claude-sessions | spawn.sh worktree <dir> <name> | spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>]"
+usage="usage: spawn.sh lookup|find|name <arg> | spawn.sh sessions | spawn.sh claude-sessions | spawn.sh worktree <dir> <name> | spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>] [--prompt <text>]"
 [[ $# -ge 1 ]] || die "$usage"
 case "$1" in
   lookup) [[ $# -eq 2 ]] || die "$usage"; command_lookup "$2" ;;

@@ -10,6 +10,7 @@ A shared Claude Code plugin marketplace of small utilities. Enable only the plug
 | | `scratch` | `/scratch <name> [purpose]` | Create `~/scratch/<name>` (the `SCRATCH_ROOT` setting) with its `README.md` and start Claude with Remote Control there in a detached tmux session, trusting the new folder (an existing one never) |
 | | `reload` | `/reload <plugin>@<marketplace> [--under <folder>]` | Update a plugin, then type `/reload-plugins` into each running Claude session in tmux (a busy one queues it); skip those with unsent text or a dialog open, list those outside tmux (Remote Control sessions of the Claude app) for you to reload there |
 | | `wrapup` | `/wrapup` | Shut down the machine's Claude sessions at the end of the week: ask each to commit, push and write a resume note, close those in tmux that answer ready within 15 minutes, close the tmux sessions left at a shell, then report the work left, what was done and what waits on you. The others, and those outside tmux, are listed for you |
+| | `resume` | `/relay:resume` | Start again the sessions `wrapup` closed, those you pick, each a fresh session in tmux told to read its resume note; the others are offered next time. In full: a bare `/resume` is Claude Code's own |
 | | `opencode` | `/opencode [<model-hint>] <request>` | Send a read-only prompt to another model through opencode (model matched from `opencode models`, or the default model) and check its reply. Calls within the auto-approval policy (one provider, Gemini by default, under a cost limit) run without asking; any other needs your approval, which covers the session up to a cost ceiling, then asks again. Default model and policy: [settings](#settings) |
 | `modes` | `chat` | `/chat` | Read-only discussion mode: read files, search the web, no code changes |
 | | `wait` | `/wait` | Present a plan and wait for confirmation before implementing |
@@ -50,8 +51,8 @@ claude plugin marketplace add nodataxyz/toolshed
 claude plugin install relay@toolshed   # repeat per plugin
 ```
 
-`reload` and `wrapup` need `jq` and `tmux`. `wrapup` keeps the sessions it closed in
-`~/.local/state/toolshed/closed-sessions.json`, and takes its closing report from mneme's `debrief` when
+`reload`, `wrapup` and `resume` need `jq` and `tmux`. `wrapup` keeps the sessions it closed in
+`~/.local/state/toolshed/closed-sessions.json`, which `resume` reads, and takes its closing report from mneme's `debrief` when
 installed.
 
 `opencode` needs [opencode](https://opencode.ai), `jq` and `sqlite3`; provider keys come from opencode
