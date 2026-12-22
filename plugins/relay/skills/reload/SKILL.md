@@ -39,7 +39,8 @@ one included, and prints one line per session:
   so its reload comes after this report).
 - `skipped`: not sent, or sent without confirmation; the detail says why: unsent text
   in its input (the user's draft is left alone, and not shown), a dialog or prompt open
-  (an Enter would answer it), a pane in tmux copy mode or that no longer runs it, the
+  (an Enter would answer it), a notice above its input (it takes the keys; 0 dismisses
+  it), a pane in tmux copy mode or that no longer runs it, the
   command typed but not read back (it stays in the input), no reload in its transcript
   in time.
 - `manual`: not in tmux; the user types `/reload-plugins` in it: in the Claude app for
