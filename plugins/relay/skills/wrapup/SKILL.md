@@ -90,4 +90,5 @@ the replies. Then show, short:
   (`app`, `terminal`), saying which are ready; those left open, each with why; tmux
   sessions still running something; what the check found.
 - **Per project**: what was done this week, and what waits on the user.
-- How many sessions were closed.
+- How many sessions were closed, and that `/relay:resume` starts them again (in full: a
+  bare `/resume` is Claude Code's own).
