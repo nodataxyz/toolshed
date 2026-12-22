@@ -26,7 +26,7 @@ die() { echo "resume: $*" >&2; exit 1; }
 closed_sessions() {
   local sessions
   sessions=$(read_closed_sessions) || die "$CLOSED_SESSIONS_FILE is not a readable list"
-  jq -r 'reverse | .[] | [.name, .folder, (if .note == "" then "-" else .note end), .closed_at] | @tsv' <<<"$sessions"
+  jq -r 'reverse | .[] | [.name, .folder, (if .note == "" then "-" else .note end), .closed_at] | join("\t")' <<<"$sessions"
 }
 
 # Prints the folder of each running Claude session, its links resolved, one per line.
@@ -58,8 +58,23 @@ command_list() {
 require_closed_session() {
   local sessions
   sessions=$(closed_sessions) || exit
-  cut -f1-3 <<<"$sessions" | grep -qxF -- "$1"$'\t'"$2"$'\t'"$3" ||
+  # Read to its end before grep, which stops at the first match.
+  sessions=$(cut -f1-3 <<<"$sessions")
+  grep -qxF -- "$1"$'\t'"$2"$'\t'"$3" <<<"$sessions" ||
     die "no closed session '$1' in $2 with resume note $3 on the list"
+}
+
+# Prints a tmux session name for closed session <name>: without the characters spawn
+# refuses, and numbered when another session has it.
+free_session_name() {
+  local base=${1//[^A-Za-z0-9_-]/_} name number=2
+  base=${base/#-/_}
+  name=$base
+  while tmux has-session -t "=$name" 2>/dev/null; do
+    name=$base-$number
+    number=$((number + 1))
+  done
+  echo "$name"
 }
 
 command_start() {
@@ -71,12 +86,11 @@ command_start() {
   if [[ -f $note ]]; then
     prompt=(--prompt "Read your resume note $note, then continue the work from its next step.")
   fi
-  # A tmux session the user named may hold characters spawn refuses.
-  session_name=$("$spawn_script" name "$name")
+  session_name=$(free_session_name "$name")
   "$spawn_script" start "$folder" --name "$session_name" "${prompt[@]}" || exit
   # spawn also returns 0 when Claude did not show in time: keep the entry then.
   running=$(running_folders) || exit
-  is_among "$folder" "$running" || die "no Claude session runs in $folder yet: '$name' stays on the list"
+  is_among "$folder" "$running" || die "no Claude session runs in $folder yet: '$name' stays on the list; if it shows in tmux session $session_name, drop it from the list"
   command_drop "$name" "$folder" "$note"
 }
 
