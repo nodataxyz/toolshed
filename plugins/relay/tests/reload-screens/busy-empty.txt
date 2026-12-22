@@ -1,0 +1,7 @@
+[91m* Unfurling… [2m[37m(5s · ↓ 82 tokens)[0m
+  [2m[37m⎿  Tip: Share Claude Code and earn [0m[91m$10 [2m[37min usage credits · [0m[91m/passes[39m
+
+[37m────────────────────────────────────────────────────────────────────────────────
+[2m❯ [0m
+[37m────────────────────────────────────────────────────────────────────────────────
+  [93m⏵⏵ auto mode on [2m[37m(shift+tab to cycle)[0m [2m[37m· esc to interrupt[0m
