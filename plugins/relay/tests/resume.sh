@@ -9,7 +9,6 @@ set -euo pipefail
 
 resume_script=$(dirname "$(realpath "$0")")/../skills/resume/scripts/resume.sh
 readonly resume_script
-readonly EXIT_RUNNING=4
 
 sandbox=$(mktemp -d)
 readonly sandbox
@@ -90,7 +89,7 @@ check "the started ones left the list" 0 '["gone","lost"]' jq -c 'map(.name)' "$
 jq --arg folder "$sandbox/plain" '. + [{folder: $folder, name: "again", note: "", closed_at: "t5"}]' \
   "$closed_list" >"$sandbox/list" && mv "$sandbox/list" "$closed_list"
 check "list: Claude runs in the folder" 0 $'\tt5\trunning' "$resume_script" list
-check "start: Claude runs in the folder" "$EXIT_RUNNING" "already runs" "$resume_script" start again "$sandbox/plain" -
+check "start: Claude runs in the folder" 1 "already runs" "$resume_script" start again "$sandbox/plain" -
 check "drop" 0 '' "$resume_script" drop lost "$sandbox/no-folder" -
 check "the others stay on the list" 0 '["gone","again"]' jq -c 'map(.name)' "$closed_list"
 

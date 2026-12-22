@@ -38,14 +38,8 @@ ${CLAUDE_SKILL_DIR}/scripts/resume.sh start '<name>' '<folder>' '<resume note, o
 ```
 
 It starts it through spawn, tells it to read its note, and takes it off the list. Report
-the session URL and the attach command from its output.
-
-- Exit 4: a Claude session runs in the folder by now; nothing started, say so.
-- Exit 3 (spawn): the folder was never trusted; relay it.
-- Exit 5 (spawn): a tmux session has that name; relay it.
-- Exit 1: relay the error.
-
-After any of these the session stays on the list.
+the session URL and the attach command from its output. On a non-zero exit, relay the
+message: the session stays on the list.
 
 The sessions not picked stay on it too, offered next time. When the user says one is no
 longer wanted: `${CLAUDE_SKILL_DIR}/scripts/resume.sh drop '<name>' '<folder>' '<resume note, or ->'`.
