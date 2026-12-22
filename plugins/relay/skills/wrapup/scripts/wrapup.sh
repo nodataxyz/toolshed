@@ -35,7 +35,7 @@ die() { echo "wrapup: $*" >&2; exit 1; }
 
 # Succeeds when process <pid> is an interactive shell with nothing running in it.
 is_idle_shell() {
-  local pid=$1 command arguments argument
+  local pid=$1 command arguments argument code=0
   command=$(cat "/proc/$pid/comm" 2>/dev/null) || return 1
   [[ $command =~ $SHELLS_PATTERN ]] || return 1
   # An argument other than an option is a script it runs, -c a command.
@@ -43,7 +43,8 @@ is_idle_shell() {
   for argument in "${arguments[@]:1}"; do
     [[ $argument == -* && $argument != -c ]] || return 1
   done
-  ! pgrep -P "$pid" >/dev/null
+  pgrep -P "$pid" >/dev/null || code=$?
+  ((code == 1)) # no child; any other failure tells nothing
 }
 
 # Prints "<name><TAB><idle|running><TAB><folder>" per tmux session in which no Claude
@@ -101,6 +102,10 @@ command_close() {
   until [[ $(session_status "$pid") == idle ]] || ((SECONDS >= deadline)); do sleep "$POLL_SECONDS"; done
   reason=$(send_command "$place" "$pid" "$EXIT_COMMAND" idle) ||
     { printf 'open\t%s\t%s\n' "$name" "$reason"; return; }
+  # Before it ends: it may take longer than the wait below. Resume does not start one that
+  # still runs.
+  add_closed_session "$folder" "$tmux_name" "$note" ||
+    die "/exit sent to $name, but it is not in $CLOSED_SESSIONS_FILE: folder $folder, resume note ${note:-none}"
   deadline=$((SECONDS + EXIT_TIMEOUT_SECONDS))
   while [[ -d /proc/$pid ]]; do
     if ((SECONDS >= deadline)); then
@@ -110,8 +115,6 @@ command_close() {
     fi
     sleep "$POLL_SECONDS"
   done
-  add_closed_session "$folder" "$tmux_name" "$note" ||
-    die "$name closed, but not added to $CLOSED_SESSIONS_FILE: folder $folder, resume note ${note:-none}"
   printf 'closed\t%s\t%s\n' "$name" "${note:-no resume note}"
 }
 
@@ -121,7 +124,7 @@ command_close_tmux() {
   while IFS=$'\t' read -r name state folder; do
     [[ -n $name ]] || continue
     if [[ $state == idle ]]; then
-      tmux kill-session -t "=$name"
+      tmux kill-session -t "=$name" 2>/dev/null || true # it may have ended since
       printf 'closed\t%s\tidle shell in %s\n' "$name" "$folder"
     else
       printf 'open\t%s\tsomething runs in it, in %s\n' "$name" "$folder"
@@ -129,22 +132,30 @@ command_close_tmux() {
   done <<<"$lines"
 }
 
-# Prints "<folder><TAB><finding>" for each kind of work left in <folder>'s repository.
+# Prints "<folder><TAB><finding>" for each kind of work left in <folder>'s repository;
+# nothing when it is in none.
 check_folder() {
-  local folder=$1 count
+  local folder=$1 error head=() lines worktree
   [[ -d $folder ]] || { printf '%s\tthe folder is gone\n' "$folder"; return; }
-  git -C "$folder" rev-parse --is-inside-work-tree &>/dev/null || return 0
-  count=$(git -C "$folder" status --porcelain | wc -l)
-  ((count == 0)) || printf '%s\t%s uncommitted file(s)\n' "$folder" "$count"
+  if ! error=$(LC_ALL=C git -C "$folder" rev-parse 2>&1); then
+    [[ $error == *"not a git repository"* ]] || printf '%s\tnot checked: %s\n' "$folder" "${error%%$'\n'*}"
+    return
+  fi
+  # A bare repository has no files to commit.
+  if [[ $(git -C "$folder" rev-parse --is-inside-work-tree) == true ]]; then
+    lines=$(git -C "$folder" status --porcelain) || return
+    [[ -z $lines ]] || printf '%s\t%s uncommitted file(s)\n' "$folder" "$(wc -l <<<"$lines")"
+  fi
   if [[ -z $(git -C "$folder" remote) ]]; then
     printf '%s\tno remote: nothing is pushed\n' "$folder"
   else
-    # HEAD too: a detached one is on no branch.
-    count=$(git -C "$folder" rev-list --count HEAD --branches --not --remotes 2>/dev/null || echo 0)
-    ((count == 0)) || printf '%s\t%s commit(s) on no remote branch\n' "$folder" "$count"
+    # HEAD may be detached, on no branch, or have no commit yet.
+    if git -C "$folder" rev-parse --verify --quiet HEAD >/dev/null; then head=(HEAD); fi
+    lines=$(git -C "$folder" rev-list "${head[@]}" --branches --not --remotes) || return
+    [[ -z $lines ]] || printf '%s\t%s commit(s) on no remote branch\n' "$folder" "$(wc -l <<<"$lines")"
   fi
-  count=$(git -C "$folder" stash list | wc -l)
-  ((count == 0)) || printf '%s\t%s stash(es)\n' "$folder" "$count"
+  lines=$(git -C "$folder" stash list) || return
+  [[ -z $lines ]] || printf '%s\t%s stash(es)\n' "$folder" "$(wc -l <<<"$lines")"
   # The first worktree listed is the main one.
   git -C "$folder" worktree list --porcelain | sed -n 's/^worktree //p' | tail -n +2 |
     while IFS= read -r worktree; do printf '%s\tworktree %s\n' "$folder" "$worktree"; done
@@ -152,7 +163,9 @@ check_folder() {
 
 command_check() {
   local folder
-  for folder in "$@"; do check_folder "$folder"; done
+  for folder in "$@"; do
+    check_folder "$folder" || printf '%s\tnot checked to the end: git failed (above)\n' "$folder"
+  done
 }
 
 readonly usage="usage: wrapup.sh inventory | close <pid> <session-id> [<resume-note>] | close-tmux | check <folder>..."

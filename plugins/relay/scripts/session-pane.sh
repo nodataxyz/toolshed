@@ -104,7 +104,7 @@ input_text() {
   while ((above >= 0)) && [[ -z ${plain[above]//[[:space:]$NO_BREAK_SPACE]/} ]]; do
     above=$((above - 1))
   done
-  ((above < 0)) || [[ ! ${plain[above]} =~ $NOTICE_DISMISS_TEXT[[:space:]]*$ ]] || return "$EXIT_NOTICE"
+  ((above < 0)) || [[ ! ${plain[above]} =~ ${NOTICE_DISMISS_TEXT}[[:space:]]*$ ]] || return "$EXIT_NOTICE"
   undimmed[index]=${undimmed[index]#"$PROMPT_MARK"}
   for ((; index < bottom; index++)); do
     text+=" ${undimmed[index]//$NO_BREAK_SPACE/ }"

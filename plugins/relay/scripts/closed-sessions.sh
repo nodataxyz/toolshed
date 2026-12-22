@@ -3,7 +3,7 @@
 # shellcheck shell=bash
 #
 # A JSON array of {folder, name, note, closed_at}: name is the tmux session's, note the
-# resume note's path, "" when the session left none. One entry per folder and name.
+# resume note's path, "" when the session left none. One entry per folder, name and note.
 
 readonly CLOSED_SESSIONS_FILE=$HOME/.local/state/toolshed/closed-sessions.json
 
@@ -27,8 +27,9 @@ update_closed_sessions() {
 }
 
 # Adds the session <name> of <folder>, with its resume <note> (may be empty), in place of
-# an earlier entry for it.
+# an earlier entry for it with the same note or none; one with another note is other work.
 add_closed_session() {
+  # shellcheck disable=SC2016  # jq's variables
   update_closed_sessions --arg folder "$1" --arg name "$2" --arg note "$3" --arg closed_at "$(date -Iseconds)" \
-    'map(select(.folder != $folder or .name != $name)) + [{$folder, $name, $note, $closed_at}]'
+    'map(select(.folder != $folder or .name != $name or (.note != "" and .note != $note))) + [{$folder, $name, $note, $closed_at}]'
 }

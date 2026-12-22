@@ -134,8 +134,8 @@ check "close: unsent text" 0 $'open\tclaude-draft\tunsent text' "$wrapup_script"
 check "close: a notice holds the keys" 0 $'open\tclaude-notice\ta notice' "$wrapup_script" close "$notice" id-notice
 check "close: dialog open" 0 $'open\tclaude-dialog\tno empty input box' "$wrapup_script" close "$dialog" id-dialog
 check "close: outside tmux" 0 $'open\tclaude-app\tnot in tmux' "$wrapup_script" close "$app" id-app
-check "the closed session alone is kept for resume" 0 "[[\"$sandbox/empty\",\"empty\",\"$note\"]]" \
-  jq -c 'map([.folder, .name, .note])' "$closed_list"
+check "the closed session is kept for resume, with its note" 0 "[[\"$sandbox/empty\",\"empty\",\"$note\"]]" \
+  jq -c 'map(select(.name != "stays") | [.folder, .name, .note])' "$closed_list"
 
 check "close-tmux: running ones reported" 0 $'open\trunning\t' "$wrapup_script" close-tmux
 check "close-tmux: closed the shells, kept Claude, commands and scripts" 0 \
@@ -158,7 +158,18 @@ check "check: worktree" 0 "worktree $sandbox/extra" "$wrapup_script" check "$san
 
 wait "$stays_job" || true
 check "close: /exit without effect" 0 $'open\tclaude-stays\t/exit sent' cat "$sandbox/stays-output"
-check "a session left open is not kept for resume" 0 1 jq length "$closed_list"
+check "close: one still ending is kept for resume too" 0 '["empty","stays"]' jq -c 'map(.name) | sort' "$closed_list"
+
+git init -q --bare "$sandbox/bare.git"
+mkdir "$sandbox/broken"
+git init -q "$sandbox/broken"
+echo 'not a config' >"$sandbox/broken/.git/config"
+check "check: goes on after a bare and a broken repository" 0 "1 uncommitted file(s)" \
+  "$wrapup_script" check "$sandbox/bare.git" "$sandbox/broken" "$sandbox/repository"
+check "check: a repository git cannot read is reported" 0 "not checked" "$wrapup_script" check "$sandbox/broken"
+git -C "$sandbox/repository" checkout -q --orphan unborn
+check "check: commit on no remote, HEAD without a commit" 0 "1 commit(s) on no remote branch" \
+  "$wrapup_script" check "$sandbox/repository"
 
 ((failures == 0)) || { echo "$failures check(s) failed" >&2; exit 1; }
 echo "all checks passed"
