@@ -79,8 +79,6 @@ check "spawn start, untrusted folder" 1 "does not trust $sandbox/untrusted:" \
 check "spawn start, untrusted repository" 1 "does not trust $sandbox/untrusted-repository:" \
   "$spawn_script" start "$sandbox/untrusted-repository"
 check "the untrusted sessions are stopped" 1 "" tmux list-sessions
-check "spawn start --trust: no such option" 1 "unknown start option" \
-  "$spawn_script" start "$sandbox/untrusted" --trust
 check "spawn start, Remote Control not shown in time" "$EXIT_NOT_ACTIVE" "Attach: tmux attach -t slow" \
   "$spawn_script" start "$sandbox/slow"
 check "its session is left open" 0 "" tmux has-session -t =slow

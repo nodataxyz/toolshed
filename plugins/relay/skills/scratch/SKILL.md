@@ -29,4 +29,6 @@ The script creates the folder, then starts the session through spawn's script.
   not show as active in time: show the pane lines and the attach command.
 - Any other code: relay the error. The folder may exist already and no session runs, so
   do not rerun `/scratch` with that name; `/spawn <root>/<name>` finishes it (`<root>` is
-  the `SCRATCH_ROOT` setting, `~/scratch` by default).
+  the `SCRATCH_ROOT` setting, `~/scratch` by default). If Claude does not trust the folder,
+  `/spawn` stops too until the user has run `claude` once in `<root>`, in a terminal, and
+  answered its trust prompt: that covers every topic.

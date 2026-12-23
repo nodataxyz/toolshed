@@ -94,7 +94,7 @@ file stays yours to edit.
 | `SPAWN_FIND_MAX_DEPTH` | count | `5` | preference | `spawn`: how deep `find` looks under `~` |
 | `SPAWN_FIND_PRUNED_NAMES` | globs | `.* node_modules go R target` | preference | `spawn`: folder names `find` skips |
 | `REVIVE_DEFAULT_DAYS` | count | `3` | preference | `revive`: days to look back without an argument |
-| `SCRATCH_ROOT` | path | `~/scratch` | preference | `scratch`: where topics are created |
+| `SCRATCH_ROOT` | path | `~/scratch` | preference | `scratch`: where topics are created; run `claude` there once and trust it, or each topic stops at the trust prompt |
 | `GO_DEVELOPMENT_BRANCH_NAMES` | branches | `staging develop dev` | preference | `go`: names a development branch may have, first found wins |
 
 Kinds: **count** a whole number, 1 to 9999; **usd** whole USD, 0 to 9999, no leading zero; **model** a

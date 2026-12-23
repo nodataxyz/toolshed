@@ -47,4 +47,4 @@ spawn's output: the session URL and the attach command.
 
 A `missing` session can be restarted only in the folder it moved to, if the user names
 it: pass that folder. Claude finds the conversation there when its transcripts moved with
-the folder (its `~/.claude/projects` entry renamed); on exit 3, report as above.
+the folder (its `~/.claude/projects` entry renamed).
