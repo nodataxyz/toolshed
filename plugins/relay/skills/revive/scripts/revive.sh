@@ -26,9 +26,10 @@ script_dir=$(dirname "$(realpath "$0")")
 readonly script_dir
 # shellcheck source=SCRIPTDIR/../../../scripts/config.sh
 source "$script_dir/../../../scripts/config.sh"
+# shellcheck source=SCRIPTDIR/../../../scripts/idle-shell.sh
+source "$script_dir/../../../scripts/idle-shell.sh"
 load_settings REVIVE_DEFAULT_DAYS
 readonly DEFAULT_DAYS=${SETTINGS[REVIVE_DEFAULT_DAYS]}
-readonly SHELLS_PATTERN='^(bash|zsh|sh|fish)$'
 readonly EXIT_BUSY=4
 readonly spawn_script=$script_dir/../../spawn/scripts/spawn.sh
 
@@ -39,12 +40,12 @@ live_folders() {
   "$spawn_script" claude-sessions | cut -f2 | sort -u
 }
 
-# Succeeds when every pane of tmux session <name> runs a shell.
+# Succeeds when every pane of tmux session <name> is an idle shell.
 is_idle() {
-  local command
-  while IFS= read -r command; do
-    [[ $command =~ $SHELLS_PATTERN ]] || return 1
-  done < <(tmux list-panes -s -t "=$1" -F '#{pane_current_command}')
+  local pane_pid
+  while read -r pane_pid; do
+    is_idle_shell "$pane_pid" || return 1
+  done < <(tmux list-panes -s -t "=$1" -F '#{pane_pid}')
 }
 
 # Prints the folder of transcript <file>: the last of its cwds that names its projects
