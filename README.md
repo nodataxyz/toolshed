@@ -128,5 +128,8 @@ claude plugin marketplace add path/to/toolshed   # your clone
 claude plugin install relay@toolshed
 ```
 
+Run `pre-commit install --allow-missing-config` once per clone: `gitleaks` and `shellcheck` then
+check each commit (branches older than the config are let through).
+
 Check the layout with `claude plugin validate .` (marketplace) or
 `claude plugin validate plugins/<plugin>`.

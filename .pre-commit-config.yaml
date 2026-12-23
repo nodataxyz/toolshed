@@ -1,0 +1,16 @@
+# Local hooks only: they run tools already installed on dixie's hosts (shellcheck,
+# gitleaks), so no third-party hook repository to pin or trust.
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (staged changes)
+        entry: gitleaks git --pre-commit --staged --redact --no-banner
+        language: system
+        pass_filenames: false
+      - id: shellcheck
+        name: shellcheck
+        # -x: follow sourced files, which pre-commit may not pass in the same run.
+        entry: shellcheck -x
+        language: system
+        types: [shell]
