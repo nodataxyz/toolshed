@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# spawn start answers the trust prompt with --trust even when Claude drops the keys sent
-# while the prompt starts, or redraws it with "No, exit" selected after a key; spawn and
-# revive see a Claude session open in a folder outside tmux (a Claude app session), and
-# spawn worktree makes room for a second session there. Runs against a private tmux
-# socket folder and HOME, with a stub claude, so it never reaches the caller's sessions
-# or Claude.
+# spawn start stops at the trust prompt, for a folder or a repository, and exits non-zero,
+# the session left open, when Remote Control does not show in time; revive closes a tmux
+# session only when its shell is idle; spawn and revive see a Claude session open in a
+# folder outside tmux (a Claude app session), and spawn worktree makes room for a second
+# session there. Runs against a private tmux socket folder and HOME, with a stub claude,
+# so it never reaches the caller's sessions or Claude.
 #
 #   plugins/relay/tests/trust-and-open-folders.sh     Prints each check; exit 1 on a failure.
 set -euo pipefail
@@ -13,7 +13,7 @@ skills=$(dirname "$(realpath "$0")")/../skills
 readonly spawn_script=$skills/spawn/scripts/spawn.sh
 readonly revive_script=$skills/revive/scripts/revive.sh
 # Exit codes spawn.sh and revive.sh give.
-readonly EXIT_UNTRUSTED=3 EXIT_FOLDER_OPEN=4 EXIT_BUSY=4
+readonly EXIT_NOT_ACTIVE=3 EXIT_FOLDER_OPEN=4 EXIT_BUSY=4
 readonly resume_id=22222222-2222-4222-8222-222222222222
 
 sandbox=$(mktemp -d)
@@ -27,53 +27,29 @@ trap remove_sandbox EXIT
 unset TMUX # set inside tmux, it would point tmux at the caller's server
 export TMUX_TMPDIR=$sandbox/tmux HOME=$sandbox/home XDG_CONFIG_HOME=$sandbox/home/.config
 export SHELL=/bin/bash PATH=$sandbox/bin:$PATH
-mkdir -p "$TMUX_TMPDIR" "$HOME" "$sandbox/bin" "$sandbox/untrusted" "$sandbox/app"
-touch "$sandbox/untrusted/.untrusted"
+mkdir -p "$TMUX_TMPDIR" "$HOME" "$sandbox/bin" "$sandbox/untrusted" \
+  "$sandbox/untrusted-repository" "$sandbox/slow" "$sandbox/app"
+echo folder >"$sandbox/untrusted/.untrusted"
+echo repository >"$sandbox/untrusted-repository/.untrusted"
+touch "$sandbox/slow/.slow"
 git init -q "$sandbox/app"
 git -C "$sandbox/app" -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m init
 # A stub claude: "claude agents --json" prints $HOME/claude-agents.json. In a folder
-# holding .untrusted it shows the trust prompt as Claude does ("No, exit" selected),
-# drops the keys sent in its first 1.5 s, and redraws the prompt with "No" selected on
-# the first Enter. The second Enter on "Yes" is taken, but the prompt stays 1.5 s on
-# screen. Enter on "No", or any key once the prompt is taken (it would answer Claude's
-# next dialog), exits. Then it shows Remote Control as active and waits.
+# holding .untrusted it shows the trust prompt as Claude does, for the word in that file;
+# holding .slow, a blank screen. Else it shows Remote Control as active and waits.
 cat >"$sandbox/bin/claude" <<'STUB'
 #!/bin/bash
 if [[ $* == 'agents --json' ]]; then
   cat "$HOME/claude-agents.json" 2>/dev/null || echo '[]'
   exit
 fi
-echo "$*" >>"$HOME/claude-arguments"
 if [[ -e .untrusted ]]; then
-  selected=No redraws=0
-  draw() {
-    local no='  ' yes='  '
-    if [[ $selected == No ]]; then no='❯ '; else yes='❯ '; fi
-    printf '\033[2J\033[H Accessing workspace:\n %sNo, exit\n %sYes, I trust this folder\n' "$no" "$yes"
-  }
-  stty -echo -icanon
-  draw
-  sleep 1.5
-  while IFS= read -rs -t 0.05 -n 1 -d '' _; do :; done
-  while IFS= read -rs -n 1 -d '' key; do
-    if [[ $key == $'\e' ]]; then
-      IFS= read -rs -n 2 -d '' key
-      if [[ $key == '[B' ]]; then
-        if [[ $selected == No ]]; then selected=Yes; else selected=No; fi
-        draw
-      fi
-    elif [[ $key == $'\n' || $key == $'\r' ]]; then
-      [[ $selected == Yes ]] || { echo 'answered No, exit'; exit 1; }
-      ((redraws++ == 0)) || break
-      selected=No
-      draw
-    fi
-  done
-  sleep 1.5
-  printf '\033[2J\033[H'
-  if IFS= read -rs -t 2 -n 1 -d '' _; then echo 'a key answered the next dialog'; exit 1; fi
+  printf ' Trust this %s?\n ❯ No, exit\n   Yes, I trust this %s\n' "$(<.untrusted)" "$(<.untrusted)"
+elif [[ -e .slow ]]; then
+  clear
+else
+  echo 'remote-control is active'
 fi
-echo 'remote-control is active'
 sleep 300
 STUB
 chmod +x "$sandbox/bin/claude"
@@ -98,10 +74,33 @@ if tmux list-sessions &>/dev/null; then
   exit 1
 fi
 
-check "spawn start, untrusted folder, no --trust" "$EXIT_UNTRUSTED" \
-  "never been trusted in $sandbox/untrusted" "$spawn_script" start "$sandbox/untrusted"
-check "spawn start --trust, keys dropped then prompt redrawn" 0 \
-  "Session 'untrusted' started" "$spawn_script" start "$sandbox/untrusted" --trust
+check "spawn start, untrusted folder" 1 "does not trust $sandbox/untrusted:" \
+  "$spawn_script" start "$sandbox/untrusted"
+check "spawn start, untrusted repository" 1 "does not trust $sandbox/untrusted-repository:" \
+  "$spawn_script" start "$sandbox/untrusted-repository"
+check "the untrusted sessions are stopped" 1 "" tmux list-sessions
+check "spawn start, Remote Control not shown in time" "$EXIT_NOT_ACTIVE" "Attach: tmux attach -t slow" \
+  "$spawn_script" start "$sandbox/slow"
+check "its session is left open" 0 "" tmux has-session -t =slow
+
+# Shells whose command name alone says idle: a script waiting in a builtin, a shell with a
+# background job, then a really idle one.
+mkdir "$sandbox/script" "$sandbox/job" "$sandbox/idle"
+tmux new-session -d -s script -c "$sandbox/script" "exec bash -c 'read -r _; true'"
+tmux new-session -d -s job -c "$sandbox/job" bash --norc
+tmux send-keys -t =job: 'sleep 300 &' Enter
+tmux new-session -d -s idle -c "$sandbox/idle" bash --norc
+for _ in {1..50}; do
+  if pgrep -P "$(tmux display-message -p -t =job: '#{pane_pid}')" >/dev/null; then break; fi
+  sleep 0.1
+done
+for name in script job; do
+  check "revive restart, $name in the tmux session" "$EXIT_BUSY" "tmux session $name is busy" \
+    "$revive_script" restart "$name" "$sandbox/$name" "$resume_id"
+  check "the $name session is left open" 0 "" tmux has-session -t "=$name"
+done
+check "revive restart, idle shell" 0 "Closed tmux session idle" \
+  "$revive_script" restart idle "$sandbox/idle" "$resume_id"
 
 # A Claude session outside tmux, as the Claude app runs one.
 printf '[{"pid": 4242, "cwd": "%s", "kind": "interactive", "sessionId": "%s", "name": "app"}]' \

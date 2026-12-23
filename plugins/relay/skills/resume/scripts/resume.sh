@@ -88,9 +88,6 @@ command_start() {
   fi
   session_name=$(free_session_name "$name")
   "$spawn_script" start "$folder" --name "$session_name" "${prompt[@]}" || exit
-  # spawn also returns 0 when Claude did not show in time: keep the entry then.
-  running=$(running_folders) || exit
-  is_among "$folder" "$running" || die "no Claude session runs in $folder yet: '$name' stays on the list; if it shows in tmux session $session_name, drop it from the list"
   command_drop "$name" "$folder" "$note"
 }
 

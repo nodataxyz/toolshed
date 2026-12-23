@@ -7,7 +7,7 @@ A shared Claude Code plugin marketplace of small utilities. Enable only the plug
 | `relay` | `whereami` | `/whereami` | Print `user@host:cwd` of the session |
 | | `spawn` | `/spawn <folder>` | Start Claude with Remote Control in a detached tmux session in a folder (path, or a word resolved via `z` then `find`, approved by you), named `<user>@<host>-<folder>` in the Claude app. Refuses a folder where a session is open (tmux or the Claude app); offers a second one in a new git worktree |
 | | `revive` | `/revive [days]` | List the Remote Control sessions that stopped (crash, killed tmux session, exit) and restart the ones you pick, resuming each conversation |
-| | `scratch` | `/scratch <name> [purpose]` | Create `~/scratch/<name>` (the `SCRATCH_ROOT` setting) with its `README.md` and start Claude with Remote Control there in a detached tmux session, trusting the new folder (an existing one never) |
+| | `scratch` | `/scratch <name> [purpose]` | Create `~/scratch/<name>` (the `SCRATCH_ROOT` setting) with its `README.md` and start Claude with Remote Control there in a detached tmux session |
 | | `reload` | `/reload <plugin>@<marketplace> [--under <folder>]` | Update a plugin, then type `/reload-plugins` into each running Claude session in tmux (a busy one queues it); skip those with unsent text or a dialog open, list those outside tmux (Remote Control sessions of the Claude app) for you to reload there |
 | | `wrapup` | `/wrapup` | Shut down the machine's Claude sessions at the end of the week: ask each to commit, push and write a resume note, close those in tmux that answer ready within 15 minutes, close the tmux sessions left at a shell, then report the work left, what was done and what waits on you. The others, and those outside tmux, are listed for you |
 | | `resume` | `/relay:resume` | Start again the sessions `wrapup` closed, those you pick, each a fresh session in tmux told to read its resume note; the others are offered next time. In full: a bare `/resume` is Claude Code's own |
@@ -94,7 +94,7 @@ file stays yours to edit.
 | `SPAWN_FIND_MAX_DEPTH` | count | `5` | preference | `spawn`: how deep `find` looks under `~` |
 | `SPAWN_FIND_PRUNED_NAMES` | globs | `.* node_modules go R target` | preference | `spawn`: folder names `find` skips |
 | `REVIVE_DEFAULT_DAYS` | count | `3` | preference | `revive`: days to look back without an argument |
-| `SCRATCH_ROOT` | path | `~/scratch` | preference | `scratch`: where topics are created |
+| `SCRATCH_ROOT` | path | `~/scratch` | preference | `scratch`: where topics are created; run `claude` there once and trust it, or each topic stops at the trust prompt |
 | `GO_DEVELOPMENT_BRANCH_NAMES` | branches | `staging develop dev` | preference | `go`: names a development branch may have, first found wins |
 
 Kinds: **count** a whole number, 1 to 9999; **usd** whole USD, 0 to 9999, no leading zero; **model** a

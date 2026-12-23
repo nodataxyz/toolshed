@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Create a scratch topic folder, $SCRATCH_ROOT/<name> (a setting), with a README.md
-# (purpose, issue), and start Claude with Remote Control in it through spawn.sh,
-# answering its trust prompt: the folder was created a moment ago and holds only that
-# README. A folder that already exists is never touched, so never trusted this way.
+# (purpose, issue), and start Claude with Remote Control in it through spawn.sh.
+# A folder that already exists is never touched.
 #
 #   scratch.sh <name> <<'PURPOSE'
 #   <one line, optional>
@@ -43,7 +42,7 @@ mkdir -p "$SCRATCH_ROOT"
 # mkdir fails on anything already there, a dangling link included.
 if ! mkdir "$scratch_folder" 2>/dev/null; then
   if [[ -e $scratch_folder || -L $scratch_folder ]]; then
-    echo "$scratch_folder exists: nothing done (/spawn opens it, and asks before trusting)." >&2
+    echo "$scratch_folder exists: nothing done (/spawn opens it)." >&2
     exit "$EXIT_FOLDER_EXISTS"
   fi
   mkdir "$scratch_folder"   # shows mkdir's own error and exits
@@ -55,4 +54,4 @@ printf '# %s\n\nPurpose: %s\n\nIssue: none (link it here if one is opened).\n' \
   "$name" "${purpose:-to fill (one line).}" >"$scratch_folder/README.md"
 echo "Created $scratch_folder."
 
-exec "$spawn_script" start "$scratch_folder" --trust
+exec "$spawn_script" start "$scratch_folder"

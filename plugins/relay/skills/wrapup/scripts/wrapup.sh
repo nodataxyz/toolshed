@@ -23,29 +23,16 @@ script_dir=$(dirname "$(realpath "$0")")
 source "$script_dir/../../../scripts/session-pane.sh"
 # shellcheck source=SCRIPTDIR/../../../scripts/closed-sessions.sh
 source "$script_dir/../../../scripts/closed-sessions.sh"
+# shellcheck source=SCRIPTDIR/../../../scripts/idle-shell.sh
+source "$script_dir/../../../scripts/idle-shell.sh"
 readonly spawn_script=$script_dir/../../spawn/scripts/spawn.sh
 readonly EXIT_COMMAND=/exit
-readonly SHELLS_PATTERN='^(bash|zsh|sh|fish)$'
 # Seconds for a session that answered to end its turn, and for Claude to exit (its
 # session-end hooks run first).
 readonly IDLE_TIMEOUT_SECONDS=60
 readonly EXIT_TIMEOUT_SECONDS=30
 
 die() { echo "wrapup: $*" >&2; exit 1; }
-
-# Succeeds when process <pid> is an interactive shell with nothing running in it.
-is_idle_shell() {
-  local pid=$1 command arguments argument code=0
-  command=$(cat "/proc/$pid/comm" 2>/dev/null) || return 1
-  [[ $command =~ $SHELLS_PATTERN ]] || return 1
-  # An argument other than an option is a script it runs, -c a command.
-  mapfile -d '' -t arguments <"/proc/$pid/cmdline"
-  for argument in "${arguments[@]:1}"; do
-    [[ $argument == -* && $argument != -c ]] || return 1
-  done
-  pgrep -P "$pid" >/dev/null || code=$?
-  ((code == 1)) # no child; any other failure tells nothing
-}
 
 # Prints "<name><TAB><idle|running><TAB><folder>" per tmux session in which no Claude
 # session runs; idle when all its panes are idle shells.
