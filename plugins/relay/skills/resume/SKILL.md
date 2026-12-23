@@ -42,8 +42,8 @@ ${CLAUDE_SKILL_DIR}/scripts/resume.sh start '<name>' '<folder>' '<resume note, o
 
 It starts it through spawn, tells it to read its note, and takes it off the list. Report
 the session URL and the attach command from its output. On a non-zero exit, relay the
-message: the session stays on the list. If Claude was only slow to show and the session
-comes up, drop it from the list, or it would be offered again.
+message: the session stays on the list. Exit 3: Claude was slow to show and its session is
+left open; if it comes up, drop it from the list, or it would be offered again.
 
 The sessions not picked stay on it too, offered next time. When the user says one is no
 longer wanted: `${CLAUDE_SKILL_DIR}/scripts/resume.sh drop '<name>' '<folder>' '<resume note, or ->'`.

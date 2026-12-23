@@ -12,7 +12,7 @@ set -Eeuo pipefail
 #   spawn.sh claude-sessions        Print "<pid><TAB><folder><TAB><session id><TAB><name>"
 #                                   per running Claude session (claude agents).
 #   spawn.sh worktree <dir> <name>  Add a git worktree for a second session; print it.
-#   spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>] [--prompt <text>]
+#   spawn.sh start <dir> [--name <name>] [--resume <session-id>] [--prompt <text>]
 #                                   Create the session, start Claude (resuming that
 #                                   conversation, sending it that first prompt, if
 #                                   given), print the pane.
@@ -23,8 +23,9 @@ set -Eeuo pipefail
 # start warns and starts nothing when a tmux session or a Claude session (the Claude
 # app's too) is already open in <dir> (EXIT_FOLDER_OPEN; --name skips this check; no
 # tmux server running means no tmux session is) or the name is taken (EXIT_NAME_TAKEN);
-# worktree, when one is open in the worktree. On Claude's "trust this folder?" prompt:
-# without --trust, stops the new session (EXIT_UNTRUSTED); with --trust, answers "Yes".
+# worktree, when one is open in the worktree. On Claude's trust prompt, start stops the new
+# session and fails. When Remote Control does not show as active in time, it leaves the
+# session open and exits EXIT_NOT_ACTIVE.
 
 # Name the command errexit stops on, so the script never exits without a message; once,
 # in the main shell (a failing command substitution is reported by its caller's line).
@@ -37,18 +38,14 @@ source "$(dirname "$(realpath "$0")")/../../../scripts/config.sh"
 SCREEN_TIMEOUT_SECONDS=20
 # Seconds between two reads of the pane while waiting for a screen.
 SCREEN_POLL_SECONDS=0.5
-# Seconds between two keys on the trust prompt: time for Claude to redraw it.
-TRUST_KEY_INTERVAL_SECONDS=1
 # Characters allowed in a session name: tmux forbids . and :, and a leading -
 # would make claude read the name as an option.
 SESSION_NAME_CHARS='A-Za-z0-9_-'
-# Screen text Claude Code (v2.1) shows once Remote Control runs, and on the trust prompt.
+# Screen text Claude Code (v2.1) shows once Remote Control runs, and on the trust prompt
+# (it goes on with "folder" or "repository").
 REMOTE_CONTROL_ACTIVE_TEXT='remote-control is active'
-TRUST_PROMPT_YES_TEXT='Yes, I trust this folder'
-TRUST_PROMPT_NO_TEXT='No, exit'
-# Cursor Claude shows before the selected option.
-SELECTED_OPTION_MARK='❯ '
-EXIT_UNTRUSTED=3
+TRUST_PROMPT_TEXT='Yes, I trust this '
+EXIT_NOT_ACTIVE=3
 EXIT_FOLDER_OPEN=4
 EXIT_NAME_TAKEN=5
 
@@ -150,32 +147,6 @@ wait_for_screen() {
     done
     sleep "$SCREEN_POLL_SECONDS"
   done
-}
-
-# Answer "Yes" on the trust prompt (the default is "No, exit"): Down while "No" is
-# selected, Enter while "Yes" is, until the prompt is gone. Claude can drop a key sent
-# while the prompt starts, or redraw it with "No" selected again. Enter goes once until
-# "No" shows again: a second one could answer the dialog Claude shows next.
-accept_trust_prompt() {
-  local name="$1" deadline=$((SECONDS + SCREEN_TIMEOUT_SECONDS)) pane is_enter_sent=false
-  while ((SECONDS < deadline)); do
-    pane="$(pane_text "$name")"
-    if [[ "$pane" != *"$TRUST_PROMPT_YES_TEXT"* ]]; then
-      return
-    elif [[ "$pane" == *"$SELECTED_OPTION_MARK$TRUST_PROMPT_YES_TEXT"* ]]; then
-      if [[ "$is_enter_sent" == false ]]; then
-        tmux send-keys -t "=$name:" Enter
-        is_enter_sent=true
-      fi
-    elif [[ "$pane" == *"$SELECTED_OPTION_MARK$TRUST_PROMPT_NO_TEXT"* ]]; then
-      tmux send-keys -t "=$name:" Down
-      is_enter_sent=false
-    fi
-    sleep "$TRUST_KEY_INTERVAL_SECONDS"
-  done
-  tmux kill-session -t "=$name"
-  die "could not answer '$TRUST_PROMPT_YES_TEXT' on the trust prompt within" \
-    "${SCREEN_TIMEOUT_SECONDS}s; session '$name' stopped"
 }
 
 # Print a warning and exit with <code>.
@@ -300,12 +271,11 @@ require_session_name() {
 }
 
 command_start() {
-  local dir name="" resume_id="" prompt="" screen remote_control_name is_trust_allowed=false
+  local dir name="" resume_id="" prompt="" screen remote_control_name
   dir="$(resolve_dir "$1")" || exit
   shift
   while (($# > 0)); do
     case "$1" in
-      --trust) is_trust_allowed=true ;;
       --name)
         [[ $# -ge 2 ]] || die "--name needs a value"
         require_session_name name "$2"
@@ -325,7 +295,7 @@ command_start() {
         prompt="$2"
         shift
         ;;
-      *) die "unknown start option: $1 (--trust, --name <name>, --resume <session-id>, --prompt <text>)" ;;
+      *) die "unknown start option: $1 (--name <name>, --resume <session-id>, --prompt <text>)" ;;
     esac
     shift
   done
@@ -351,31 +321,30 @@ command_start() {
   tmux send-keys -t "=$name:" -l "claude --remote-control $(printf '%q' "$remote_control_name")${resume_id:+ --resume $resume_id}${prompt:+ $(printf '%q' "$prompt")}"
   tmux send-keys -t "=$name:" Enter
 
-  screen="$(wait_for_screen "$name" "$REMOTE_CONTROL_ACTIVE_TEXT" "$TRUST_PROMPT_YES_TEXT")"
-  if [[ "$screen" == "$TRUST_PROMPT_YES_TEXT" ]]; then
-    if [[ "$is_trust_allowed" != true ]]; then
-      tmux kill-session -t "=$name"
-      warn_and_exit "$EXIT_UNTRUSTED" "Claude has never been trusted in $dir; it would get" \
-        "read, edit and execute access there. Session '$name' stopped." \
-        "Review the folder, then rerun with --trust to answer 'Yes' automatically."
-    fi
-    accept_trust_prompt "$name"
-    echo "Trust prompt answered 'Yes' for $dir (--trust)."
-    screen="$(wait_for_screen "$name" "$REMOTE_CONTROL_ACTIVE_TEXT")"
+  screen="$(wait_for_screen "$name" "$REMOTE_CONTROL_ACTIVE_TEXT" "$TRUST_PROMPT_TEXT")"
+  if [[ "$screen" == "$TRUST_PROMPT_TEXT" ]]; then
+    tmux kill-session -t "=$name"
+    die "Claude does not trust $dir: it is outside the trusted roots, or a git repository" \
+      "Claude never opened. Session '$name' stopped. To trust it, run claude there once in a" \
+      "terminal and answer its prompt."
   fi
 
   if [[ "$screen" == "$REMOTE_CONTROL_ACTIVE_TEXT" ]]; then
     echo "Session '$name' started in $dir, in the Claude app as '$remote_control_name'. Pane:"
   else
-    echo "Session '$name' created in $dir, but Remote Control did not show as active within ${SCREEN_TIMEOUT_SECONDS}s. Pane:"
+    echo "Session '$name' created in $dir. Pane:"
   fi
   echo "----"
-  pane_text "$name" | grep -v '^[[:space:]]*$' | tail -n 25
+  # A pane still blank at the timeout makes grep fail.
+  pane_text "$name" | { grep -v '^[[:space:]]*$' || true; } | tail -n 25
   echo "----"
   echo "Attach: tmux attach -t $name"
+  [[ "$screen" == "$REMOTE_CONTROL_ACTIVE_TEXT" ]] ||
+    warn_and_exit "$EXIT_NOT_ACTIVE" "Remote Control did not show as active within" \
+      "${SCREEN_TIMEOUT_SECONDS}s; session '$name' is left open."
 }
 
-usage="usage: spawn.sh lookup|find|name <arg> | spawn.sh sessions | spawn.sh claude-sessions | spawn.sh worktree <dir> <name> | spawn.sh start <dir> [--trust] [--name <name>] [--resume <session-id>] [--prompt <text>]"
+usage="usage: spawn.sh lookup|find|name <arg> | spawn.sh sessions | spawn.sh claude-sessions | spawn.sh worktree <dir> <name> | spawn.sh start <dir> [--name <name>] [--resume <session-id>] [--prompt <text>]"
 [[ $# -ge 1 ]] || die "$usage"
 case "$1" in
   lookup) [[ $# -eq 2 ]] || die "$usage"; command_lookup "$2" ;;

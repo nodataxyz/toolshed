@@ -22,7 +22,7 @@ unset TMUX TMUX_PANE # set inside tmux, they would point at the caller's server
 export TMUX_TMPDIR=$sandbox/tmux HOME=$sandbox/home XDG_CONFIG_HOME=$sandbox/home/.config
 export SHELL=/bin/bash PATH=$sandbox/bin:$PATH
 readonly closed_list=$HOME/.local/state/toolshed/closed-sessions.json
-mkdir -p "$TMUX_TMPDIR" "$HOME/running" "${closed_list%/*}" "$sandbox/bin" "$sandbox"/{noted,plain,gone-note,'back\slash'}
+mkdir -p "$TMUX_TMPDIR" "$HOME/running" "${closed_list%/*}" "$sandbox/bin" "$sandbox"/{noted,plain,slow,gone-note,'back\slash'}
 # A stub claude: records its last argument, then runs until killed; "agents --json" lists
 # the stubs that run.
 cat >"$sandbox/bin/claude" <<'STUB'
@@ -37,7 +37,7 @@ if [[ $* == 'agents --json' ]]; then
 fi
 printf '%s\n' "$PWD" >"$HOME/running/$$"
 printf '%s\n' "${!#}" >"$HOME/last-argument"
-echo 'remote-control is active'
+[[ $PWD == */slow ]] || echo 'remote-control is active'
 exec sleep 300
 STUB
 chmod +x "$sandbox/bin/claude"
@@ -88,6 +88,12 @@ check "start: told to read its note" 0 "Read your resume note $note, then contin
 check "start: without a note, no prompt" 0 "Session 'plain' started" "$resume_script" start plain "$sandbox/plain" -
 check "start: without a note, only its name" 0 "-plain" cat "$HOME/last-argument"
 check "the started ones left the list" 0 '["gone","back","lost"]' jq -c 'map(.name)' "$closed_list"
+
+jq --arg folder "$sandbox/slow" '. + [{folder: $folder, name: "slow", note: "", closed_at: "t6"}]' \
+  "$closed_list" >"$sandbox/list" && mv "$sandbox/list" "$closed_list"
+check "start: Remote Control not shown in time" 3 "is left open" "$resume_script" start slow "$sandbox/slow" -
+check "it stays on the list" 0 $'slow\t' "$resume_script" list
+check "drop: it came up" 0 '' "$resume_script" drop slow "$sandbox/slow" -
 
 jq --arg folder "$sandbox/plain" '. + [{folder: $folder, name: "again", note: "", closed_at: "t5"}]' \
   "$closed_list" >"$sandbox/list" && mv "$sandbox/list" "$closed_list"

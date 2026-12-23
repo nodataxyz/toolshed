@@ -1,6 +1,6 @@
 ---
 name: scratch
-description: Create a scratch topic folder, ~/scratch/<name> (the SCRATCH_ROOT setting), with its README.md (purpose, issue), and start Claude with Remote Control in it in a detached tmux session (as spawn does), trusting the new folder without a prompt. Takes a name and an optional one-line purpose. Use when the user asks for a scratch folder or a scratch session, or types "/scratch <name>".
+description: Create a scratch topic folder, ~/scratch/<name> (the SCRATCH_ROOT setting), with its README.md (purpose, issue), and start Claude with Remote Control in it in a detached tmux session (as spawn does). Takes a name and an optional one-line purpose. Use when the user asks for a scratch folder or a scratch session, or types "/scratch <name>".
 argument-hint: <name> [purpose]
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/scratch.sh *)
 ---
@@ -20,14 +20,13 @@ ${CLAUDE_SKILL_DIR}/scripts/scratch.sh '<name>' <<'PURPOSE'
 PURPOSE
 ```
 
-The script creates the folder, then starts the session through spawn's script with
-`--trust`. It passes that flag itself, and only for the folder it has just created, so
-never add a flag, retry with one, or call spawn on this folder yourself.
+The script creates the folder, then starts the session through spawn's script.
 
 - Exit 0: report from the output, as spawn does: the session URL and the attach command.
 - Exit 64, 5 (the session name is taken) or 6 (the folder exists): nothing was done.
-  Relay the message; for 6, `/spawn` opens the folder and asks before trusting.
+  Relay the message; for 6, `/spawn` opens the folder.
+- Exit 3 (spawn): the folder exists and its session is left open, but Remote Control did
+  not show as active in time: show the pane lines and the attach command.
 - Any other code: relay the error. The folder may exist already and no session runs, so
-  do not rerun `/scratch` with that name; `/spawn <root>/<name> --trust` finishes it once
-  the user agrees (the folder holds only its README; `<root>` is the `SCRATCH_ROOT`
-  setting, `~/scratch` by default).
+  do not rerun `/scratch` with that name; `/spawn <root>/<name>` finishes it (`<root>` is
+  the `SCRATCH_ROOT` setting, `~/scratch` by default).

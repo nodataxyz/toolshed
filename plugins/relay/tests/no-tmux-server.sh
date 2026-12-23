@@ -66,7 +66,7 @@ fi
 
 check "spawn start, no tmux server" 0 \
   "Session 'project' started in $sandbox/project, in the Claude app as '${remote_control_prefix}project'" \
-  "$spawn_script" start "$sandbox/project" --trust
+  "$spawn_script" start "$sandbox/project"
 check "spawn start, session already open in the folder" "$EXIT_FOLDER_OPEN" \
   "already open in $sandbox/project" "$spawn_script" start "$sandbox/project"
 check "spawn start --name --resume" 0 "Session 'second' started" \
@@ -99,7 +99,7 @@ printf '{"cwd":"%s"}\n{"type":"bridge-session"}\n' "$sandbox/other" \
   >"$transcript_folder/00000000-0000-4000-8000-000000000000.jsonl"
 check "revive list, stale socket" 0 $'other\t'"$sandbox/other" "$revive_script" list
 check "spawn start, stale socket" 0 "Session 'other' started" \
-  "$spawn_script" start "$sandbox/other" --trust
+  "$spawn_script" start "$sandbox/other"
 # The stub claude execs sleep: the pane runs a command, not a shell or claude.
 check "revive list, session open in the folder" 0 $'\tbusy' "$revive_script" list
 
