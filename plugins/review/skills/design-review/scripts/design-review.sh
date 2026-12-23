@@ -4,7 +4,8 @@
 # Usage (from inside the repository):
 #   design-review.sh prepare <base>..<head> <assessment.md> [<design-ref>...]
 #     <base>..<head>: the feature's commits (or a release's: origin/master..origin/staging).
-#     <assessment.md>: your own assessment, written first.
+#     <assessment.md>: your own assessment, written first; a relative path is read from
+#     the folder you run this in.
 #     <design-ref>: the design document sections the feature follows, as the model should
 #     find them (e.g. "db/docs/DESIGN.md #38").
 #     Writes tmp/design-review/<name>/prompt.md (criteria.md, the scope, your assessment),
@@ -22,6 +23,8 @@ readonly SKILL_DIR
 # shellcheck source=SCRIPTDIR/../../../scripts/review-run.sh
 source "$SKILL_DIR/../../scripts/review-run.sh"
 readonly WORK_ROOT=tmp/design-review
+# The caller's folder, before enter_repository leaves it.
+readonly CALLER_DIR=$PWD
 
 # Prints the usage and exits 64.
 usage() {
@@ -37,6 +40,7 @@ prepare() {
   local base_ref=${range%%..*} head_ref=${range#*..} head
   resolve_commit "$base_ref" >/dev/null
   head=$(resolve_commit "$head_ref") || exit
+  [[ $assessment == /* ]] || assessment=$CALLER_DIR/$assessment
   [[ -s $assessment ]] || fail "no assessment in $assessment: write yours first"
 
   local work name prompt files file_count

@@ -128,5 +128,7 @@ claude plugin marketplace add path/to/toolshed   # your clone
 claude plugin install relay@toolshed
 ```
 
+Run `pre-commit install` once per clone: `gitleaks` and `shellcheck` then check each commit.
+
 Check the layout with `claude plugin validate .` (marketplace) or
 `claude plugin validate plugins/<plugin>`.
