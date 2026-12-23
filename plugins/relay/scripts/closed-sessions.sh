@@ -33,3 +33,10 @@ add_closed_session() {
   update_closed_sessions --arg folder "$1" --arg name "$2" --arg note "$3" --arg closed_at "$(date -Iseconds)" \
     'map(select(.folder != $folder or .name != $name or (.note != "" and .note != $note))) + [{$folder, $name, $note, $closed_at}]'
 }
+
+# Removes the session <name> of <folder>, with that <note>.
+remove_closed_session() {
+  # shellcheck disable=SC2016  # jq's variables
+  update_closed_sessions --arg folder "$1" --arg name "$2" --arg note "$3" \
+    'map(select(.folder != $folder or .name != $name or .note != $note))'
+}
