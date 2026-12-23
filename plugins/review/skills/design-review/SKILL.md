@@ -60,7 +60,7 @@ Be concrete enough to be wrong: a counter-assessment needs claims it can check.
 
 ## 3. Prepare
 
-From inside the repository:
+From inside the repository (the assessment's path is relative to the current folder):
 
 ```
 ${CLAUDE_SKILL_DIR}/scripts/design-review.sh prepare <base>..<head> tmp/design-review-assessment.md ['<design-ref>'...]
