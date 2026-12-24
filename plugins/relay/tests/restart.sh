@@ -68,14 +68,14 @@ case "$1" in
       touch "$HOME/served"
       while read -r id name status folder; do (cd "$folder" && exec claude session "$id" "$name" "$status") & done <"$HOME/sessions"
     fi
-    sleep 300 & wait $! ;;
+    exec sleep 300 ;;
   session)
     register "$2" "$3" "$4"
     if [[ $3 == caller ]]; then
       until [[ -e $HOME/launch ]]; do sleep 0.1; done
       bash "$HOME/launch" >"$HOME/launch-output" 2>&1
     fi
-    sleep 300 & wait $! ;;
+    exec sleep 300 ;;
   *)
     printf '%s\n' "$PWD $*" >>"$HOME/started"
     while (($# > 0)); do [[ $1 == --resume ]] && id=$2; [[ $1 == --remote-control ]] && name=$2; shift; done
