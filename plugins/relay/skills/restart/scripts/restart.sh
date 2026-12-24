@@ -94,17 +94,26 @@ conversation_folder() {
 }
 
 command_list() {
-  local lines services service sessions id status name folder caller resume_folder trust server_pid
+  local lines services service sessions id status name folder caller resume_folder obstacle others pid kind server_pid
   lines=$(running_services) || exit
   mapfile -t services <<<"$lines"
   sessions=$(sessions_under "${services[@]}") || exit
   printf 'service\t%s\n' "${services[@]}"
   while IFS=$'\t' read -r id status name service folder caller; do
     [[ -n $id ]] || continue
-    resume_folder=$(conversation_folder "$id") || resume_folder=$folder
-    if "$spawn_script" trusted "$resume_folder"; then trust=-; else trust=untrusted; fi
-    printf 'session\t%s:%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$status" "$name" "$service" "$folder" "$caller" "$trust"
+    obstacle=-
+    if ! resume_folder=$(conversation_folder "$id"); then resume_folder=$folder obstacle=no-conversation
+    elif ! "$spawn_script" trusted "$resume_folder"; then obstacle=untrusted
+    fi
+    printf 'session\t%s:%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$status" "$name" "$service" "$resume_folder" "$caller" "$obstacle"
   done <<<"$sessions"
+  others=$(claude agents --json | jq -r '.[] | select(.kind != "interactive" and .pid != null)
+    | [.pid, .kind, .name // "-", .cwd // "-"] | @tsv') || die "claude agents --json failed"
+  while IFS=$'\t' read -r pid kind name folder; do
+    [[ -n $pid ]] || continue
+    service=$(service_of "$pid" "${services[@]}") || continue
+    printf 'other\t%s\t%s\t%s\t%s\n' "$kind" "$name" "$service" "$folder"
+  done <<<"$others"
   if server_pid=$(tmux display-message -p '#{pid}' 2>/dev/null) &&
     service=$(service_of "$server_pid" "${services[@]}"); then
     printf 'tmux\t%s\t%s\n' "$service" "$(tmux list-sessions -F '#{session_name}' | paste -sd ' ')"
@@ -136,6 +145,9 @@ command_run() {
   for variable in "${PASSED_VARIABLES[@]}"; do
     if [[ -v $variable ]]; then environment+=(--setenv="$variable"); fi
   done
+  ! systemctl --user --quiet is-active "$WORK_UNIT" || die "a restart already runs: nothing launched"
+  # Else report would show an earlier restart's results if this one stopped at its start.
+  rm -f -- "$PLAN_FILE" "$RESULTS_FILE"
   systemd-run --user --quiet --collect --unit="$WORK_UNIT" --description="relay restart" \
     "${environment[@]}" -- "$script" work "$caller_id" "${services[@]}" ||
     die "could not launch it (above): nothing restarted"
@@ -151,12 +163,11 @@ add_result() {
 # Succeeds once Claude lists no session <id>; fails when it still does in time.
 wait_until_ended() {
   local id=$1 deadline=$((SECONDS + END_TIMEOUT_SECONDS)) sessions
-  while sessions=$(claude_sessions); do
-    cut -f2 <<<"$sessions" | grep -qxF -- "$id" || return 0
+  # A list that cannot be read tells nothing: tried again.
+  until sessions=$(claude_sessions) && ! cut -f2 <<<"$sessions" | grep -qxF -- "$id"; do
     ((SECONDS < deadline)) || return 1
     sleep "$POLL_SECONDS"
   done
-  return 1
 }
 
 # Resumes in tmux the conversation of stopped session <id> (its line in the plan); adds its
@@ -212,7 +223,7 @@ command_work() {
 command_report() {
   local id name
   while systemctl --user --quiet is-active "$WORK_UNIT"; do sleep "$POLL_SECONDS"; done
-  [[ -f $PLAN_FILE && -f $RESULTS_FILE ]] || die "no restart has run"
+  [[ -f $PLAN_FILE && -f $RESULTS_FILE ]] || die "no restart has run, or it stopped before it ended a session: journalctl --user -u $WORK_UNIT"
   echo "at"$'\t'"$(date -r "$PLAN_FILE" '+%F %T')"
   cat "$RESULTS_FILE"
   # A session with no result: the work stopped before it.

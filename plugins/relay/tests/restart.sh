@@ -16,8 +16,13 @@ readonly service=relay-test-$$@one.service
 
 sandbox=$(mktemp -d)
 readonly sandbox
+outside_pid=''
 remove_sandbox() {
   systemctl --user stop "$service" 2>/dev/null || true
+  if [[ -n $outside_pid ]]; then
+    kill "$outside_pid" 2>/dev/null || true
+    systemctl --user stop relay-restart.service 2>/dev/null || true # launched below, if it runs
+  fi
   tmux kill-server 2>/dev/null || true
   rm -rf -- "$sandbox"
 }
@@ -39,6 +44,7 @@ jq -n --arg folder "$sandbox" '{projects: {($folder): {hasTrustDialogAccepted: t
 
 readonly idle=00000000-0000-4000-8000-000000000001 busy=00000000-0000-4000-8000-000000000002
 readonly caller=00000000-0000-4000-8000-000000000003 empty=00000000-0000-4000-8000-000000000004
+readonly background=00000000-0000-4000-8000-000000000006
 readonly outside=00000000-0000-4000-8000-000000000005
 
 # A stub claude. "agents --json": the registered sessions that run. "remote-control": a
@@ -49,7 +55,7 @@ cat >"$sandbox/bin/claude" <<'STUB'
 #!/bin/bash
 register() {
   jq -n --argjson pid $$ --arg id "$1" --arg name "$2" --arg status "$3" --arg cwd "$PWD" \
-    '{pid: $pid, sessionId: $id, name: $name, cwd: $cwd, kind: "interactive", status: $status}' \
+    '{pid: $pid, sessionId: $id, name: $name, cwd: $cwd, kind: (if $name == "background" then $name else "interactive" end), status: $status}' \
     >"$HOME/.claude/sessions/$$.new" && mv "$HOME/.claude/sessions/$$.new" "$HOME/.claude/sessions/$$.json"
 }
 case "$1" in
@@ -92,6 +98,7 @@ $idle $(id -un)@$(hostname -s)-idle_one idle .
 $busy busy busy .
 $caller caller busy .
 $empty empty idle ../repo
+$background background idle .
 SESSIONS
 
 failures=0
@@ -133,26 +140,36 @@ systemd-run --user --quiet --collect --unit="$service" --setenv=HOME --setenv=PA
   --working-directory="$sandbox/shared" -- "$sandbox/bin/claude" remote-control
 (cd "$sandbox" && exec claude session "$outside" outside idle) &
 outside_pid=$!
-wait_for registered 5
+wait_for registered 6
 main_pid=$(systemctl --user show -p MainPID --value "$service")
 
 check "list: the service" 0 $'service\t'"$service" "$restart_script" list
 check "list: a session under it" 0 $'session\t'"$busy:busy"$'\tbusy\t'"$service"$'\t'"$sandbox/shared"$'\t-\t-' \
   "$restart_script" list
+check "list: one without a conversation" 0 "$sandbox/repo"$'\t-\tno-conversation' "$restart_script" list
+mkdir "$projects/${sandbox//[^A-Za-z0-9]/-}-repo"
+printf '{"type":"user","cwd":"%s"}\n' "$sandbox/repo" >"$projects/${sandbox//[^A-Za-z0-9]/-}-repo/$empty.jsonl"
 check "list: one in a git repository no terminal opened" 0 "$sandbox/repo"$'\t-\tuntrusted' "$restart_script" list
+rm "$projects/${sandbox//[^A-Za-z0-9]/-}-repo/$empty.jsonl"
+check "list: a background session" 0 $'other\tbackground\tbackground\t'"$service" "$restart_script" list
 check "list: no session outside it" 0 4 bash -c "'$restart_script' list | grep -c ^session"
 check "run: malformed session" 1 "not a session as list prints it" "$restart_script" run "$idle"
 check "run: a session not approved" 1 "caller was not on it" "$restart_script" run "$idle:idle" "$busy:busy" "$empty:idle"
 check "run: a session now busy" 1 "busy is now busy" "$restart_script" run "$idle:idle" "$busy:idle" "$caller:busy" "$empty:idle"
 check "nothing restarted so far" 0 "$main_pid" systemctl --user show -p MainPID --value "$service"
 
+# An earlier restart's files, which the report must not show.
+mkdir -p "$HOME/.local/state/toolshed"
+printf 'resumed\tearlier-run\t-\t-\n' | tee "$HOME/.local/state/toolshed/restart-plan.tsv" >"$HOME/.local/state/toolshed/restart-results.tsv"
+
 # The session under the service launches it, and ends with it.
 echo "exec '$restart_script' run $idle:idle $busy:busy $caller:idle $empty:idle" >"$HOME/launch.new"
 mv "$HOME/launch.new" "$HOME/launch"
-wait_for grep -q . "$HOME/.local/state/toolshed/restart-results.tsv"
+wait_for grep -q "$idle" "$HOME/.local/state/toolshed/restart-results.tsv"
 report=$("$restart_script" report) || true
 readonly report
 
+check "the results are this restart's" 1 '' grep earlier-run "$HOME/.local/state/toolshed/restart-results.tsv"
 check "the service restarted" 0 $'restarted\t-\t'"$service" echo "$report"
 check "its process is a new one" 0 yes bash -c "[[ \$(systemctl --user show -p MainPID --value '$service') != '$main_pid' ]] && echo yes"
 check "an idle session resumed, without the name's prefix" 0 \
@@ -171,6 +188,5 @@ check "a session outside the service still runs" 0 '' kill -0 "$outside_pid"
 sed -i "/$busy/d" "$HOME/.local/state/toolshed/restart-results.tsv"
 check "report: a session with no result" 0 $'not-resumed\t'"$busy"$'\tbusy\tthe restart stopped' "$restart_script" report
 
-kill "$outside_pid" 2>/dev/null || true
 ((failures == 0)) || { echo "$failures check(s) failed" >&2; exit 1; }
 echo "all checks passed"
