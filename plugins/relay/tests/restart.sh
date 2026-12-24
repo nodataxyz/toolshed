@@ -54,8 +54,8 @@ readonly outside=00000000-0000-4000-8000-000000000005
 cat >"$sandbox/bin/claude" <<'STUB'
 #!/bin/bash
 register() {
-  jq -n --argjson pid $$ --arg id "$1" --arg name "$2" --arg status "$3" --arg cwd "$PWD" --arg pane "${TMUX_PANE:+x:@0.$TMUX_PANE}" \
-    '{pid: $pid, sessionId: $id, name: $name, cwd: $cwd, kind: (if $name == "background" then $name else "interactive" end), status: $status, tmux: $pane, bridgeSessionId: "session_stub"}' \
+  jq -n --argjson pid $$ --arg id "$1" --arg name "$2" --arg status "$3" --arg cwd "$PWD" \
+    '{pid: $pid, sessionId: $id, name: $name, cwd: $cwd, kind: (if $name == "background" then $name else "interactive" end), status: $status}' \
     >"$HOME/.claude/sessions/$$.new" && mv "$HOME/.claude/sessions/$$.new" "$HOME/.claude/sessions/$$.json"
 }
 case "$1" in
@@ -81,7 +81,6 @@ case "$1" in
     while (($# > 0)); do [[ $1 == --resume ]] && id=$2; [[ $1 == --remote-control ]] && name=$2; shift; done
     register "$id" "$name" idle
     echo 'remote-control is active'
-    echo "URL: https://claude.ai/code/session_shown_by_the_conversation"
     exec sleep 300 ;;
 esac
 STUB
@@ -173,7 +172,7 @@ check "the results are this restart's" 1 '' grep earlier-run "$HOME/.local/state
 check "the service restarted" 0 $'restarted\t-\t'"$service" echo "$report"
 check "its process is a new one" 0 yes bash -c "[[ \$(systemctl --user show -p MainPID --value '$service') != '$main_pid' ]] && echo yes"
 check "an idle session resumed, without the name's prefix" 0 \
-  "was idle; tmux attach -t idle_one; https://claude.ai/code/session_stub" echo "$report"
+  "was idle; tmux attach -t idle_one; in the Claude app: $(id -un)@$(hostname -s)-idle_one" echo "$report"
 check "a session without conversation reported" 0 $'not-resumed\t'"$empty"$'\tempty\tit had no conversation' echo "$report"
 check "the launcher resumed too" 0 $'resumed\t'"$caller" echo "$report"
 check "an idle session gets no message" 0 "--resume $idle"$'\n' cat "$HOME/started"

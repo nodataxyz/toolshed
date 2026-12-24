@@ -69,12 +69,13 @@ ${CLAUDE_SKILL_DIR}/scripts/restart.sh report
 
 Use a 600000 ms timeout: it waits for the restart to end, up to about a minute per
 session. It prints `at <date>`, then `<result><TAB><id><TAB><name><TAB><detail>`:
-- `resumed`: back in tmux; the detail gives its earlier status, attach command and URL.
+- `resumed`: back in tmux; the detail gives its earlier status, attach command and name in
+  the Claude app.
 - `unconfirmed`: its tmux session is open, but Remote Control did not show in time.
 - `not-resumed`: the detail says why, and how to resume it by hand when it can be.
 - `restarted`, `service-down`: a service, with its state.
 
 Report the sessions that are not back first, each with its reason, then the others with
-their URL. Never retry one on your own. Then go on with what the restart was for (the
-rest of the update's steps), if anything. A `report` that shows another date than the
-restart you launched: say so, and restart nothing.
+their name in the app. Never retry one on your own. Then go on with what the restart was
+for (the rest of the update's steps), if anything. A `report` dated before the launch shows
+an earlier restart, as this one stopped at its start: say so, and restart nothing.

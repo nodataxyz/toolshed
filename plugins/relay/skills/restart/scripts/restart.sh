@@ -109,7 +109,8 @@ command_list() {
     printf 'session\t%s:%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$status" "$name" "$service" "$resume_folder" "$caller" "$obstacle"
   done <<<"$sessions"
   others=$(claude agents --json | jq -r '.[] | select(.kind != "interactive" and .pid != null)
-    | [.pid, .kind, .name // "-", .cwd // "-"] | @tsv') || die "claude agents --json failed"
+    | [.pid, .kind, .name, .cwd]
+    | map(. // "" | tostring | if . == "" then "-" else . end) | @tsv') || die "claude agents --json failed"
   while IFS=$'\t' read -r pid kind name folder; do
     [[ -n $pid ]] || continue
     service=$(service_of "$pid" "${services[@]}") || continue
@@ -146,13 +147,10 @@ command_run() {
   for variable in "${PASSED_VARIABLES[@]}"; do
     if [[ -v $variable ]]; then environment+=(--setenv="$variable"); fi
   done
-  ! systemctl --user --quiet is-active "$WORK_UNIT" || die "a restart already runs: nothing launched"
-  # Else report would show an earlier restart's results if this one stopped at its start.
-  rm -f -- "$PLAN_FILE" "$RESULTS_FILE"
   systemd-run --user --quiet --collect --unit="$WORK_UNIT" --description="relay restart" \
     "${environment[@]}" -- "$script" work "$caller_id" "${services[@]}" ||
     die "could not launch it (above): nothing restarted"
-  echo "Restart launched. Results: $script report"
+  echo "Restart launched at $(date '+%F %T'). Results: $script report"
 }
 
 # Adds a line to the results.
@@ -174,7 +172,7 @@ wait_until_ended() {
 # Resumes in tmux the conversation of stopped session <id> (its line in the plan); adds its
 # result.
 resume_session() {
-  local id=$1 status=$2 name=$3 caller_id=$4 folder prompt=() output code=0 session_name url
+  local id=$1 status=$2 name=$3 caller_id=$4 folder prompt=() output code=0 session_name
   if ! wait_until_ended "$id"; then
     add_result not-resumed "$id" "$name" "it still runs, or Claude's list cannot be read"
     return
@@ -188,9 +186,8 @@ resume_session() {
   fi
   session_name=$("$spawn_script" free-name "$name")
   output=$("$spawn_script" start "$folder" --name "$session_name" --resume "$id" "${prompt[@]}" 2>&1) || code=$?
-  url=$(sed -n 's/^URL: //p' <<<"$output" | tail -n 1)
   if ((code == 0)); then
-    add_result resumed "$id" "$name" "was $status; tmux attach -t $session_name${url:+; $url}"
+    add_result resumed "$id" "$name" "was $status; tmux attach -t $session_name; in the Claude app: $(id -un)@$(hostname -s)-$session_name"
   elif ((code == SPAWN_NOT_ACTIVE)); then
     add_result unconfirmed "$id" "$name" "Remote Control not shown in time: tmux attach -t $session_name"
   else
@@ -202,6 +199,9 @@ command_work() {
   local caller_id=$1 sessions id status name service state
   shift
   mkdir -p "$STATE_DIR"
+  # Here, not in run: only one of these runs at a time. Else report could show an earlier
+  # restart's results as this one's.
+  rm -f -- "$PLAN_FILE" "$RESULTS_FILE"
   sessions=$(sessions_under "$@") || exit
   # The caller last: it reports on the others.
   awk -F '\t' -v id="$caller_id" '$1 == id { caller = $0; next } NF; END { if (caller) print caller }' \
