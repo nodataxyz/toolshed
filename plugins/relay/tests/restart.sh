@@ -54,8 +54,8 @@ readonly outside=00000000-0000-4000-8000-000000000005
 cat >"$sandbox/bin/claude" <<'STUB'
 #!/bin/bash
 register() {
-  jq -n --argjson pid $$ --arg id "$1" --arg name "$2" --arg status "$3" --arg cwd "$PWD" \
-    '{pid: $pid, sessionId: $id, name: $name, cwd: $cwd, kind: (if $name == "background" then $name else "interactive" end), status: $status}' \
+  jq -n --argjson pid $$ --arg id "$1" --arg name "$2" --arg status "$3" --arg cwd "$PWD" --arg pane "${TMUX_PANE:+x:@0.$TMUX_PANE}" \
+    '{pid: $pid, sessionId: $id, name: $name, cwd: $cwd, kind: (if $name == "background" then $name else "interactive" end), status: $status, tmux: $pane, bridgeSessionId: "session_stub"}' \
     >"$HOME/.claude/sessions/$$.new" && mv "$HOME/.claude/sessions/$$.new" "$HOME/.claude/sessions/$$.json"
 }
 case "$1" in
@@ -81,7 +81,7 @@ case "$1" in
     while (($# > 0)); do [[ $1 == --resume ]] && id=$2; [[ $1 == --remote-control ]] && name=$2; shift; done
     register "$id" "$name" idle
     echo 'remote-control is active'
-    echo "https://claude.ai/code/session_stub"
+    echo "URL: https://claude.ai/code/session_shown_by_the_conversation"
     exec sleep 300 ;;
 esac
 STUB

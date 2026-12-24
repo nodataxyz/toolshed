@@ -41,6 +41,8 @@ source "$(dirname "$(realpath "$0")")/../../../scripts/config.sh"
 SCREEN_TIMEOUT_SECONDS=20
 # Seconds between two reads of the pane while waiting for a screen.
 SCREEN_POLL_SECONDS=0.5
+# Seconds for a session shown as active to have its URL in Claude's registry.
+URL_TIMEOUT_SECONDS=3
 # Characters allowed in a session name: tmux forbids . and :, and a leading -
 # would make claude read the name as an option.
 SESSION_NAME_CHARS='A-Za-z0-9_-'
@@ -313,8 +315,30 @@ require_session_name() {
     die "invalid $1: '$2' (letters, digits, _ - only, not starting with -)"
 }
 
+# Print the claude.ai URL of the Claude session in tmux session <name>, from Claude's
+# registry (a resumed conversation may show other URLs on screen); fail when it has none
+# in time.
+session_url() {
+  local pane deadline=$((SECONDS + URL_TIMEOUT_SECONDS)) file bridge
+  pane="$(tmux display-message -p -t "=$1:" '#{pane_id}')"
+  while true; do
+    for file in "$HOME"/.claude/sessions/*.json; do
+      # A session that crashed leaves its file; its pane id may be used again.
+      [[ -d "/proc/$(basename "$file" .json)" ]] || continue
+      bridge="$(jq -r --arg pane ".$pane" \
+        'select((.tmux // "") | endswith($pane)) | .bridgeSessionId // empty' "$file" 2>/dev/null)" || continue
+      if [[ -n "$bridge" ]]; then
+        echo "https://claude.ai/code/$bridge"
+        return
+      fi
+    done
+    ((SECONDS < deadline)) || return 1
+    sleep "$SCREEN_POLL_SECONDS"
+  done
+}
+
 command_start() {
-  local dir name="" resume_id="" prompt="" screen remote_control_name
+  local dir name="" resume_id="" prompt="" screen remote_control_name url
   dir="$(resolve_dir "$1")" || exit
   shift
   while (($# > 0)); do
@@ -378,11 +402,9 @@ command_start() {
   # A pane still blank at the timeout makes grep fail.
   pane_text "$name" | { grep -v '^[[:space:]]*$' || true; } | tail -n 25
   echo "----"
-  # The one below the text that says it is active: the conversation may show others.
-  pane_text "$name" | awk -v active="$REMOTE_CONTROL_ACTIVE_TEXT" '
-    index($0, active) { below = 1; url = "" }
-    below && !url && match($0, /https:\/\/claude\.ai\/code\/[A-Za-z0-9_\/-]+/) { url = substr($0, RSTART, RLENGTH) }
-    END { if (url) print "URL: " url }'
+  if [[ "$screen" == "$REMOTE_CONTROL_ACTIVE_TEXT" ]] && url="$(session_url "$name")"; then
+    echo "URL: $url"
+  fi
   echo "Attach: tmux attach -t $name"
   [[ "$screen" == "$REMOTE_CONTROL_ACTIVE_TEXT" ]] ||
     warn_and_exit "$EXIT_NOT_ACTIVE" "Remote Control did not show as active within" \

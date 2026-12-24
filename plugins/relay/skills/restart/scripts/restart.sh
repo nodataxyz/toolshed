@@ -89,8 +89,9 @@ sessions_under() {
 # Prints the folder conversation <id> resumes in; fails when it has none yet, or its folder
 # is gone.
 conversation_folder() {
-  local transcript
-  transcript=$(transcript_of "$1") && transcript_folder "$transcript"
+  local transcript folder
+  transcript=$(transcript_of "$1") && folder=$(transcript_folder "$transcript") && [[ -d $folder ]] &&
+    echo "$folder"
 }
 
 command_list() {
@@ -187,7 +188,7 @@ resume_session() {
   fi
   session_name=$("$spawn_script" free-name "$name")
   output=$("$spawn_script" start "$folder" --name "$session_name" --resume "$id" "${prompt[@]}" 2>&1) || code=$?
-  url=$(sed -n 's/^URL: //p' <<<"$output")
+  url=$(sed -n 's/^URL: //p' <<<"$output" | tail -n 1)
   if ((code == 0)); then
     add_result resumed "$id" "$name" "was $status; tmux attach -t $session_name${url:+; $url}"
   elif ((code == SPAWN_NOT_ACTIVE)); then
