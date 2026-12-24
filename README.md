@@ -95,14 +95,14 @@ file stays yours to edit.
 | `SPAWN_FIND_MAX_DEPTH` | count | `5` | preference | `spawn`: how deep `find` looks under `~` |
 | `SPAWN_FIND_PRUNED_NAMES` | globs | `.* node_modules go R target` | preference | `spawn`: folder names `find` skips |
 | `REVIVE_DEFAULT_DAYS` | count | `3` | preference | `revive`: days to look back without an argument |
-| `REMOTE_CONTROL_SERVICES` | units | `claude-remote-control@*` | preference | `restart`: the systemd user services that run `claude remote-control` |
+| `REMOTE_CONTROL_SERVICES` | globs | `claude-remote-control@*` | preference | `restart`: the systemd user services that run `claude remote-control` |
 | `SCRATCH_ROOT` | path | `~/scratch` | preference | `scratch`: where topics are created; run `claude` there once and trust it, or each topic stops at the trust prompt |
 | `GO_DEVELOPMENT_BRANCH_NAMES` | branches | `staging develop dev` | preference | `go`: names a development branch may have, first found wins |
 
 Kinds: **count** a whole number, 1 to 9999; **usd** whole USD, 0 to 9999, no leading zero; **model** a
 `provider/model` id as `opencode models` lists it; **provider** the part before the
-`/`; **path** an absolute path; **globs**, **units** and **branches** names separated by spaces
-(`find -name` patterns; systemd unit patterns; branch names).
+`/`; **path** an absolute path; **globs** and **branches** names separated by spaces
+(patterns with `*` and `?`, for `find -name` or systemd units; branch names).
 
 The reader is `plugins/relay/scripts/config.sh`; `modes` carries an identical copy, as a
 plugin is installed alone (`plugins/relay/tests/settings.sh` checks they match).

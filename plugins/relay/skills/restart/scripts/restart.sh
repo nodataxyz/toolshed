@@ -29,15 +29,11 @@ source "$script_dir/../../../scripts/config.sh"
 source "$script_dir/../../../scripts/session-pane.sh"
 # shellcheck source=SCRIPTDIR/../../../scripts/transcripts.sh
 source "$script_dir/../../../scripts/transcripts.sh"
-# shellcheck source=SCRIPTDIR/../../../scripts/free-session-name.sh
-source "$script_dir/../../../scripts/free-session-name.sh"
 readonly spawn_script=$script_dir/../../spawn/scripts/spawn.sh
 readonly STATE_DIR=$HOME/.local/state/toolshed
 # The sessions to resume, written before the restart, and the results, one line each.
 readonly PLAN_FILE=$STATE_DIR/restart-plan.tsv
 readonly RESULTS_FILE=$STATE_DIR/restart-results.tsv
-# Where Claude records the folders the user trusted.
-readonly CLAUDE_STATE_FILE=$HOME/.claude.json
 # One name, so systemd refuses a second restart while one runs.
 readonly WORK_UNIT=relay-restart.service
 # What the work needs from the caller's environment: systemd's own may lack claude's PATH.
@@ -51,13 +47,15 @@ readonly INTERRUPTED_PROMPT='A restart of the Remote Control services interrupte
 
 die() { echo "restart: $*" >&2; exit 1; }
 
-# Prints the running Remote Control services, one per line.
+# Prints the running Remote Control services, one per line; dies when there is none.
 running_services() {
-  local patterns
+  local patterns services
   load_settings REMOTE_CONTROL_SERVICES
   read -ra patterns <<<"${SETTINGS[REMOTE_CONTROL_SERVICES]}"
-  systemctl --user list-units --type=service --state=active,activating --plain --no-legend \
-    --full -- "${patterns[@]}" | awk '{ print $1 }'
+  services=$(systemctl --user list-units --type=service --state=active,activating --plain \
+    --no-legend --full -- "${patterns[@]}" | awk '{ print $1 }') || die "systemctl --user failed (above)"
+  [[ -n $services ]] || die "no Remote Control service runs (setting REMOTE_CONTROL_SERVICES)"
+  echo "$services"
 }
 
 # Prints which of <service...> process <pid> ends with; fails when none.
@@ -88,30 +86,23 @@ sessions_under() {
   done <<<"$sessions"
 }
 
-# Succeeds when Claude, started in a terminal in <folder>, asks for no trust: it or a
-# folder above is trusted, up to the git root, where trust stops. The Claude app's
-# sessions do not need it, so one may run in a folder where spawn cannot resume it.
-is_trusted() {
-  local folder=$1 root
-  root=$(git -C "$folder" rev-parse --show-toplevel 2>/dev/null) || root=/
-  while true; do
-    if jq -e --arg folder "$folder" '.projects[$folder].hasTrustDialogAccepted == true' \
-      "$CLAUDE_STATE_FILE" >/dev/null 2>&1; then return; fi
-    [[ $folder != "$root" && $folder != / ]] || return 1
-    folder=$(dirname "$folder")
-  done
+# Prints the folder conversation <id> resumes in; fails when it has none yet, or its folder
+# is gone.
+conversation_folder() {
+  local transcript
+  transcript=$(transcript_of "$1") && transcript_folder "$transcript"
 }
 
 command_list() {
-  local lines services service sessions id status name folder caller trust server_pid
+  local lines services service sessions id status name folder caller resume_folder trust server_pid
   lines=$(running_services) || exit
-  [[ -n $lines ]] || die "no Remote Control service runs (setting REMOTE_CONTROL_SERVICES)"
   mapfile -t services <<<"$lines"
   sessions=$(sessions_under "${services[@]}") || exit
   printf 'service\t%s\n' "${services[@]}"
   while IFS=$'\t' read -r id status name service folder caller; do
     [[ -n $id ]] || continue
-    if is_trusted "$folder"; then trust=-; else trust=untrusted; fi
+    resume_folder=$(conversation_folder "$id") || resume_folder=$folder
+    if "$spawn_script" trusted "$resume_folder"; then trust=-; else trust=untrusted; fi
     printf 'session\t%s:%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$status" "$name" "$service" "$folder" "$caller" "$trust"
   done <<<"$sessions"
   if server_pid=$(tmux display-message -p '#{pid}' 2>/dev/null) &&
@@ -128,7 +119,6 @@ command_run() {
     approved[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
   done
   lines=$(running_services) || exit
-  [[ -n $lines ]] || die "no Remote Control service runs"
   mapfile -t services <<<"$lines"
   sessions=$(sessions_under "${services[@]}") || exit
   # What the user approved may have changed since: a session they did not see, or one that
@@ -172,22 +162,21 @@ wait_until_ended() {
 # Resumes in tmux the conversation of stopped session <id> (its line in the plan); adds its
 # result.
 resume_session() {
-  local id=$1 status=$2 name=$3 caller_id=$4 transcript folder prompt=() output code=0 session_name url
+  local id=$1 status=$2 name=$3 caller_id=$4 folder prompt=() output code=0 session_name url
   if ! wait_until_ended "$id"; then
     add_result not-resumed "$id" "$name" "it still runs, or Claude's list cannot be read"
     return
   fi
-  if ! transcript=$(transcript_of "$id") || ! folder=$(transcript_folder "$transcript"); then
+  if ! folder=$(conversation_folder "$id"); then
     add_result not-resumed "$id" "$name" "it had no conversation yet, or its folder is gone"
     return
   fi
   if [[ $id == "$caller_id" ]]; then prompt=(--prompt "$CALLER_PROMPT")
   elif [[ $status != idle ]]; then prompt=(--prompt "$INTERRUPTED_PROMPT")
   fi
-  # The name without the <user>@<host>- that spawn puts before it.
-  session_name=$(free_session_name "${name#"$(id -un)@$(hostname -s)-"}")
+  session_name=$("$spawn_script" free-name "$name")
   output=$("$spawn_script" start "$folder" --name "$session_name" --resume "$id" "${prompt[@]}" 2>&1) || code=$?
-  url=$(grep -o 'https://claude\.ai/code/[A-Za-z0-9_/-]*' <<<"$output" | tail -n 1) || true
+  url=$(sed -n 's/^URL: //p' <<<"$output")
   if ((code == 0)); then
     add_result resumed "$id" "$name" "was $status; tmux attach -t $session_name${url:+; $url}"
   elif ((code == SPAWN_NOT_ACTIVE)); then
@@ -203,8 +192,8 @@ command_work() {
   mkdir -p "$STATE_DIR"
   sessions=$(sessions_under "$@") || exit
   # The caller last: it reports on the others.
-  { awk -F '\t' -v id="$caller_id" '$1 != id' <<<"$sessions"
-    awk -F '\t' -v id="$caller_id" '$1 == id' <<<"$sessions"; } | sed '/^$/d' >"$PLAN_FILE"
+  awk -F '\t' -v id="$caller_id" '$1 == id { caller = $0; next } NF; END { if (caller) print caller }' \
+    <<<"$sessions" >"$PLAN_FILE"
   : >"$RESULTS_FILE"
   # Whatever it says, the sessions that ended are resumed.
   systemctl --user restart -- "$@" || true

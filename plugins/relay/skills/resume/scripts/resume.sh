@@ -17,8 +17,6 @@ trap '((BASH_SUBSHELL == 0)) && echo "resume: failed at line $LINENO: $BASH_COMM
 script_dir=$(dirname "$(realpath "$0")")
 # shellcheck source=SCRIPTDIR/../../../scripts/closed-sessions.sh
 source "$script_dir/../../../scripts/closed-sessions.sh"
-# shellcheck source=SCRIPTDIR/../../../scripts/free-session-name.sh
-source "$script_dir/../../../scripts/free-session-name.sh"
 readonly spawn_script=$script_dir/../../spawn/scripts/spawn.sh
 
 die() { echo "resume: $*" >&2; exit 1; }
@@ -75,7 +73,7 @@ command_start() {
   if [[ -f $note ]]; then
     prompt=(--prompt "Read your resume note $note, then continue the work from its next step.")
   fi
-  session_name=$(free_session_name "$name")
+  session_name=$("$spawn_script" free-name "$name")
   "$spawn_script" start "$folder" --name "$session_name" "${prompt[@]}" || exit
   command_drop "$name" "$folder" "$note"
 }

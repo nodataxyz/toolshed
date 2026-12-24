@@ -75,7 +75,7 @@ case "$1" in
     while (($# > 0)); do [[ $1 == --resume ]] && id=$2; [[ $1 == --remote-control ]] && name=$2; shift; done
     register "$id" "$name" idle
     echo 'remote-control is active'
-    echo 'https://claude.ai/code/session_stub'
+    echo "https://claude.ai/code/session_stub"
     exec sleep 300 ;;
 esac
 STUB
