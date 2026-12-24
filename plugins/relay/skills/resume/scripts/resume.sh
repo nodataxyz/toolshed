@@ -17,6 +17,8 @@ trap '((BASH_SUBSHELL == 0)) && echo "resume: failed at line $LINENO: $BASH_COMM
 script_dir=$(dirname "$(realpath "$0")")
 # shellcheck source=SCRIPTDIR/../../../scripts/closed-sessions.sh
 source "$script_dir/../../../scripts/closed-sessions.sh"
+# shellcheck source=SCRIPTDIR/../../../scripts/free-session-name.sh
+source "$script_dir/../../../scripts/free-session-name.sh"
 readonly spawn_script=$script_dir/../../spawn/scripts/spawn.sh
 
 die() { echo "resume: $*" >&2; exit 1; }
@@ -62,19 +64,6 @@ require_closed_session() {
   sessions=$(cut -f1-3 <<<"$sessions")
   grep -qxF -- "$1"$'\t'"$2"$'\t'"$3" <<<"$sessions" ||
     die "no closed session '$1' in $2 with resume note $3 on the list"
-}
-
-# Prints a tmux session name for closed session <name>: without the characters spawn
-# refuses, and numbered when another session has it.
-free_session_name() {
-  local base=${1//[^A-Za-z0-9_-]/_} name number=2
-  base=${base/#-/_}
-  name=$base
-  while tmux has-session -t "=$name" 2>/dev/null; do
-    name=$base-$number
-    number=$((number + 1))
-  done
-  echo "$name"
 }
 
 command_start() {

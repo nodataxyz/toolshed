@@ -31,6 +31,7 @@ declare -grA SETTING_SPECS=(
   [SPAWN_FIND_MAX_DEPTH]="preference count 5"
   [SPAWN_FIND_PRUNED_NAMES]="preference globs .* node_modules go R target"
   [REVIVE_DEFAULT_DAYS]="preference count 3"
+  [REMOTE_CONTROL_SERVICES]="preference units claude-remote-control@*"
   [SCRATCH_ROOT]="preference path ~/scratch"
   [GO_DEVELOPMENT_BRANCH_NAMES]="preference branches staging develop dev"
 )
@@ -43,6 +44,7 @@ declare -grA SETTING_KIND_PATTERNS=(
   [provider]='^[A-Za-z0-9._-]+$'                           # a provider, as in provider/model
   [path]='^/[^[:cntrl:]]*$'                                # an absolute path
   [globs]='^[A-Za-z0-9._*?-]+( [A-Za-z0-9._*?-]+)*$'      # find -name patterns, space-separated
+  [units]='^[A-Za-z0-9._@*?-]+( [A-Za-z0-9._@*?-]+)*$'        # systemd unit patterns, space-separated
   [branches]='^[A-Za-z0-9._/-]+( [A-Za-z0-9._/-]+)*$'      # branch names, space-separated
 )
 

@@ -12,22 +12,20 @@
 # A stopped session is the newest transcript (~/.claude/projects/*/<id>.jsonl) of a
 # folder that runs no claude, with a bridge-session record (Remote Control, interactive;
 # the Remote Control server's own sessions have none).
-# A transcript's folder is the one Claude resumes it in: the cwd that names its projects
-# entry, not a later cwd (they follow cd), so a moved folder shows once its entry is
-# renamed and its cwds rewritten, or once the session is resumed there.
 set -Eeuo pipefail
 # Name the command errexit stops on, so the script never exits without a message; once,
 # in the main shell (a failing command substitution is reported by its caller's line).
 # x=$(f) where f can die takes "|| exit", so die's message is not followed by this one.
 trap '((BASH_SUBSHELL == 0)) && echo "revive: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
-readonly PROJECTS_DIR=$HOME/.claude/projects
 script_dir=$(dirname "$(realpath "$0")")
 readonly script_dir
 # shellcheck source=SCRIPTDIR/../../../scripts/config.sh
 source "$script_dir/../../../scripts/config.sh"
 # shellcheck source=SCRIPTDIR/../../../scripts/idle-shell.sh
 source "$script_dir/../../../scripts/idle-shell.sh"
+# shellcheck source=SCRIPTDIR/../../../scripts/transcripts.sh
+source "$script_dir/../../../scripts/transcripts.sh"
 load_settings REVIVE_DEFAULT_DAYS
 readonly DEFAULT_DAYS=${SETTINGS[REVIVE_DEFAULT_DAYS]}
 readonly EXIT_BUSY=4
@@ -46,28 +44,6 @@ is_idle() {
   while read -r pane_pid; do
     is_idle_shell "$pane_pid" || return 1
   done < <(tmux list-panes -s -t "=$1" -F '#{pane_pid}')
-}
-
-# Prints the folder of transcript <file>: the last of its cwds that names its projects
-# entry (as Claude does, each character but a letter or digit made a -) and exists.
-# With none naming it (the entry renamed by a move, or named in a way this misses), the
-# first cwd, which may be gone. Fails when it has no cwd, or when the cwds naming the
-# entry are all gone: a deleted folder, not a moved one.
-transcript_folder() {
-  local LC_ALL=C.UTF-8 # set before the expansions below: a - per character
-  local entry cwd first='' named='' existing=''
-  entry=$(basename "$(dirname "$1")")
-  while IFS= read -r cwd; do
-    if [[ -z $first ]]; then first=$cwd; fi
-    if [[ ${cwd//[^A-Za-z0-9]/-} == "$entry" ]]; then
-      named=$cwd
-      if [[ -d $cwd ]]; then existing=$cwd; fi
-    fi
-  done < <(grep -o '"cwd":"[^"]*"' "$1" | cut -d'"' -f4 | uniq)
-  if [[ -n $existing ]]; then echo "$existing"
-  elif [[ -n $first && -z $named ]]; then echo "$first"
-  else return 1
-  fi
 }
 
 command_list() {
