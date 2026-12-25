@@ -1,5 +1,6 @@
-# The tmux pane of a running Claude session: finding it, reading its input box, typing a
-# command into it. Sourced by reload and wrapup, which define die.
+# The running Claude sessions, and their tmux pane: finding it, reading its input box,
+# typing a command into it. Sourced by reload, wrapup and restart (which types nothing);
+# they define die.
 # shellcheck shell=bash
 #
 # A session's pane comes from Claude's registry (~/.claude/sessions/<pid>.json, field

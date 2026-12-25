@@ -8,6 +8,9 @@ set -Eeuo pipefail
 #   spawn.sh lookup <word-or-path>  Resolve a folder: a path as given, else z, else find.
 #   spawn.sh find <word>            Find folders named exactly <word> under $HOME.
 #   spawn.sh name <dir>             Print the tmux session name start gives <dir>.
+#   spawn.sh free-name <name>       Print a tmux session name no session has for a Claude
+#                                   session called <name>, for start's --name.
+#   spawn.sh trusted <dir>          Exit 0 when start would meet no trust prompt in <dir>.
 #   spawn.sh sessions               Print "<start folder><TAB><name>" per tmux session.
 #   spawn.sh claude-sessions        Print "<pid><TAB><folder><TAB><session id><TAB><name>"
 #                                   per running Claude session (claude agents).
@@ -45,6 +48,8 @@ SESSION_NAME_CHARS='A-Za-z0-9_-'
 # (it goes on with "folder" or "repository").
 REMOTE_CONTROL_ACTIVE_TEXT='remote-control is active'
 TRUST_PROMPT_TEXT='Yes, I trust this '
+# Where Claude records the folders the user trusted.
+CLAUDE_STATE_FILE="$HOME/.claude.json"
 EXIT_NOT_ACTIVE=3
 EXIT_FOLDER_OPEN=4
 EXIT_NAME_TAKEN=5
@@ -255,13 +260,51 @@ new_tmux_session() {
   tmux new-session -d -s "$name" -c "$dir"
 }
 
-# Print the session name for folder <dir>: its basename, with what tmux or claude would
-# misread made into _.
-session_name_for() {
-  local name
-  name="$(basename "$1")"
-  name="${name//[^$SESSION_NAME_CHARS]/_}"
+# Print <name> with what tmux or claude would misread made into _.
+clean_session_name() {
+  local name="${1//[^$SESSION_NAME_CHARS]/_}"
   printf '%s\n' "${name/#-/_}"
+}
+
+# Print the session name for folder <dir>: its basename, cleaned.
+session_name_for() {
+  clean_session_name "$(basename "$1")"
+}
+
+# Print what start puts before a session's name in the Claude app. Remote Control names its
+# own sessions <prefix>-<generated>; this form, with the prefix <user>@<host>, shows whose
+# session it is. Remote Control's prefix variable is not read: it may differ in the tmux
+# shell, and is never checked.
+remote_control_prefix() {
+  echo "$(id -un)@$(hostname -s)-"
+}
+
+# Print a session name for a Claude session called <name>: without the prefix start would
+# add again, cleaned, and numbered when another tmux session has it.
+command_free_name() {
+  local base name number=2
+  base="$(clean_session_name "${1#"$(remote_control_prefix)"}")"
+  name="$base"
+  while tmux has-session -t "=$name" 2>/dev/null; do
+    name="$base-$number"
+    number=$((number + 1))
+  done
+  echo "$name"
+}
+
+# Succeed when Claude, started in a terminal in <dir>, shows no trust prompt: it or a folder
+# above is trusted, up to the git root, where trust stops. The Claude app's sessions need
+# no trust, so one may run in a folder where start fails.
+command_trusted() {
+  local dir root
+  dir="$(realpath -m -- "$1")"
+  root="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || root=/
+  while true; do
+    if jq -e --arg dir "$dir" '.projects[$dir].hasTrustDialogAccepted == true' \
+      "$CLAUDE_STATE_FILE" &>/dev/null; then return; fi
+    [[ "$dir" != "$root" && "$dir" != / ]] || return 1
+    dir="$(dirname "$dir")"
+  done
 }
 
 # Die unless <value> is a valid <label>: tmux and claude read the name as given.
@@ -312,10 +355,7 @@ command_start() {
       "Nothing started. Rerun with --name <other-name>."
   fi
 
-  # Remote Control names its own sessions <prefix>-<generated>; this form, with the prefix
-  # <user>@<host>, shows whose session it is in the app. Remote Control's prefix variable
-  # is not read: it may differ in the tmux shell, and is never checked.
-  remote_control_name="$(id -un)@$(hostname -s)-$name"
+  remote_control_name="$(remote_control_prefix)$name"
   # Interactive shell first, so bashrc (mise, direnv) loads before claude runs.
   new_tmux_session "$name" "$dir"
   tmux send-keys -t "=$name:" -l "claude --remote-control $(printf '%q' "$remote_control_name")${resume_id:+ --resume $resume_id}${prompt:+ $(printf '%q' "$prompt")}"
@@ -344,15 +384,17 @@ command_start() {
       "${SCREEN_TIMEOUT_SECONDS}s; session '$name' is left open."
 }
 
-usage="usage: spawn.sh lookup|find|name <arg> | spawn.sh sessions | spawn.sh claude-sessions | spawn.sh worktree <dir> <name> | spawn.sh start <dir> [--name <name>] [--resume <session-id>] [--prompt <text>]"
+usage="usage: spawn.sh lookup|find|name|free-name|trusted <arg> | spawn.sh sessions | spawn.sh claude-sessions | spawn.sh worktree <dir> <name> | spawn.sh start <dir> [--name <name>] [--resume <session-id>] [--prompt <text>]"
 [[ $# -ge 1 ]] || die "$usage"
 case "$1" in
   lookup) [[ $# -eq 2 ]] || die "$usage"; command_lookup "$2" ;;
   find) [[ $# -eq 2 ]] || die "$usage"; command_find "$2" ;;
   name) [[ $# -eq 2 ]] || die "$usage"; session_name_for "$2" ;;
+  free-name) [[ $# -eq 2 ]] || die "$usage"; command_free_name "$2" ;;
+  trusted) [[ $# -eq 2 ]] || die "$usage"; command_trusted "$2" || exit 1 ;;
   sessions) [[ $# -eq 1 ]] || die "$usage"; tmux_list list-sessions -F $'#{session_path}\t#{session_name}' ;;
   claude-sessions) [[ $# -eq 1 ]] || die "$usage"; list_claude_sessions ;;
   worktree) [[ $# -eq 3 ]] || die "$usage"; command_worktree "$2" "$3" ;;
   start) [[ $# -ge 2 ]] || die "$usage"; shift; command_start "$@" ;;
-  *) die "unknown command: $1 (lookup, find, name, sessions, claude-sessions, worktree or start)" ;;
+  *) die "unknown command: $1 (lookup, find, name, free-name, trusted, sessions, claude-sessions, worktree or start)" ;;
 esac

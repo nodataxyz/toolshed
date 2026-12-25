@@ -64,19 +64,6 @@ require_closed_session() {
     die "no closed session '$1' in $2 with resume note $3 on the list"
 }
 
-# Prints a tmux session name for closed session <name>: without the characters spawn
-# refuses, and numbered when another session has it.
-free_session_name() {
-  local base=${1//[^A-Za-z0-9_-]/_} name number=2
-  base=${base/#-/_}
-  name=$base
-  while tmux has-session -t "=$name" 2>/dev/null; do
-    name=$base-$number
-    number=$((number + 1))
-  done
-  echo "$name"
-}
-
 command_start() {
   local name=$1 folder=$2 note=$3 prompt=() running session_name
   require_closed_session "$name" "$folder" "$note"
@@ -86,7 +73,7 @@ command_start() {
   if [[ -f $note ]]; then
     prompt=(--prompt "Read your resume note $note, then continue the work from its next step.")
   fi
-  session_name=$(free_session_name "$name")
+  session_name=$("$spawn_script" free-name "$name")
   "$spawn_script" start "$folder" --name "$session_name" "${prompt[@]}" || exit
   command_drop "$name" "$folder" "$note"
 }

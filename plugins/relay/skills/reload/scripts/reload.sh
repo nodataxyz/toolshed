@@ -18,7 +18,6 @@ set -Eeuo pipefail
 # in the main shell (a failing command substitution is reported by its caller's line).
 trap '((BASH_SUBSHELL == 0)) && echo "reload: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
-readonly PROJECTS_DIR=$HOME/.claude/projects
 readonly RELOAD_COMMAND=/reload-plugins
 # Transcript entries Claude Code (v2.1) appends once plugins are reloaded, and when a
 # busy session queues the command.
@@ -29,6 +28,8 @@ readonly CONFIRM_TIMEOUT_SECONDS=15
 
 # shellcheck source=SCRIPTDIR/../../../scripts/session-pane.sh
 source "$(dirname "$(realpath "$0")")/../../../scripts/session-pane.sh"
+# shellcheck source=SCRIPTDIR/../../../scripts/transcripts.sh
+source "$(dirname "$(realpath "$0")")/../../../scripts/transcripts.sh"
 
 die() { echo "reload: $*" >&2; exit 1; }
 
@@ -49,12 +50,6 @@ command_update() {
   result=$(claude plugin update "$plugin_id" --json | tail -n 1) ||
     die "$plugin_id not updated: $(message_of "$result")"
   jq -r '[.oldVersion, .newVersion] | @tsv' <<<"$result"
-}
-
-# Prints the transcript file of session <session id>; fails before its first entry.
-transcript_of() {
-  local transcripts=("$PROJECTS_DIR"/*/"$1.jsonl")
-  [[ -e ${transcripts[0]} ]] && echo "${transcripts[0]}"
 }
 
 # Succeeds when a line of <entries> holds every one of the marks that follow.
