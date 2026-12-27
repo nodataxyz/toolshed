@@ -57,7 +57,8 @@ session to be idle, types `/exit`, and waits for it to end. It prints
 `<closed|open><TAB><name><TAB><detail>`: `open` was not closed, the detail says why
 (not in tmux, unsent text, a dialog, a notice, copy mode). Exit 1: relay the error; when the note does
 not exist, ask that session once for the right path. Never retry an `open` one, nor type
-into its pane yourself: the user closes it.
+into its pane yourself: the user closes it. (`--finished` in place of the note keeps the
+session off `/relay:resume`'s list: for other skills, never in a wrap-up.)
 
 Go on when every session has answered (then stop the `sleep` task) or the 15 minutes are
 over. A
