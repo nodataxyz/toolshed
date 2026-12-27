@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# wrapup closes the idle session it is given and keeps it for resume; it leaves open one
-# with unsent text, a notice, a dialog, or that is outside tmux; it closes the tmux
-# sessions left at a shell and no other; it reports work left in a repository. Runs
-# against a private tmux socket folder and HOME, with a stub claude, so it never reaches
-# the caller's sessions or Claude.
+# wrapup closes the idle session it is given and keeps it for resume, unless it is
+# finished; it leaves open one with unsent text, a notice, a dialog, or that is outside
+# tmux; it closes the tmux sessions left at a shell and no other; it reports work left in
+# a repository. Runs against a private tmux socket folder and HOME, with a stub claude, so
+# it never reaches the caller's sessions or Claude.
 #
 #   plugins/relay/tests/wrapup.sh     Prints each check; exit 1 on a failure.
 set -euo pipefail
@@ -29,7 +29,7 @@ mkdir -p "$TMUX_TMPDIR" "$registry" "$sandbox/bin"
 
 # A stub claude: "agents --json" lists the registry's sessions that run. Else it registers
 # itself, shows Claude's input box as its first argument says (empty, draft, notice,
-# dialog; stays ignores /exit; app is outside tmux) and ends when /exit is entered.
+# dialog; finished is as empty; stays ignores /exit; app is outside tmux) and ends when /exit is entered.
 cat >"$sandbox/bin/claude" <<'STUB'
 #!/bin/bash
 registry=$HOME/.claude/sessions
@@ -96,7 +96,7 @@ if tmux list-sessions &>/dev/null; then
 fi
 
 # Each stub runs under a shell, as spawn starts Claude.
-for mode in empty draft notice dialog stays; do
+for mode in empty draft notice dialog stays finished; do
   mkdir "$sandbox/$mode"
   tmux new-session -d -s "$mode" -c "$sandbox/$mode" -x 100 -y 30 bash --norc
   tmux send-keys -t "=$mode:" "claude $mode" Enter
@@ -115,7 +115,14 @@ draft=$(pid_of draft)
 notice=$(pid_of notice)
 dialog=$(pid_of dialog)
 stays=$(pid_of stays)
+finished=$(pid_of finished)
 app=$(pid_of app)
+
+# The finished session's entries from earlier closes: without a note, and with other work's.
+mkdir -p "${closed_list%/*}"
+jq -n --arg folder "$sandbox/finished" \
+  '[{$folder, name: "finished", note: "", closed_at: "x"}, {$folder, name: "finished", note: "/other.md", closed_at: "x"}]' \
+  >"$closed_list"
 
 # Waits the whole time /exit gets: run beside the other checks, read after them.
 "$wrapup_script" close "$stays" id-stays >"$sandbox/stays-output" 2>&1 &
@@ -130,11 +137,13 @@ check "inventory: a tmux session running a command" 0 $'tmux\trunning\trunning\t
 check "close: resume note missing" 1 "no resume note at" "$wrapup_script" close "$empty" id-empty /nowhere.md
 check "close: pid of another session" 1 "no running session" "$wrapup_script" close "$draft" id-empty
 check "close: idle session" 0 $'closed\tclaude-empty\t'"$note" "$wrapup_script" close "$empty" id-empty "$note"
+check "close: finished session" 0 $'closed\tclaude-finished\tfinished' "$wrapup_script" close "$finished" id-finished --finished
 check "close: unsent text" 0 $'open\tclaude-draft\tunsent text' "$wrapup_script" close "$draft" id-draft
 check "close: a notice holds the keys" 0 $'open\tclaude-notice\ta notice' "$wrapup_script" close "$notice" id-notice
 check "close: dialog open" 0 $'open\tclaude-dialog\tno empty input box' "$wrapup_script" close "$dialog" id-dialog
 check "close: outside tmux" 0 $'open\tclaude-app\tnot in tmux' "$wrapup_script" close "$app" id-app
-check "the closed session is kept for resume, with its note" 0 "[[\"$sandbox/empty\",\"empty\",\"$note\"]]" \
+check "the closed session is kept for resume, with its note; the finished one is not, its other work is" 0 \
+  "[[\"$sandbox/finished\",\"finished\",\"/other.md\"],[\"$sandbox/empty\",\"empty\",\"$note\"]]" \
   jq -c 'map(select(.name != "stays") | [.folder, .name, .note])' "$closed_list"
 
 check "close-tmux: running ones reported" 0 $'open\trunning\t' "$wrapup_script" close-tmux
@@ -158,7 +167,7 @@ check "check: worktree" 0 "worktree $sandbox/extra" "$wrapup_script" check "$san
 
 wait "$stays_job" || true
 check "close: /exit without effect" 0 $'open\tclaude-stays\t/exit sent' cat "$sandbox/stays-output"
-check "close: one still ending is kept for resume too" 0 '["empty","stays"]' jq -c 'map(.name) | sort' "$closed_list"
+check "close: one still ending is kept for resume too" 0 '["empty","finished","stays"]' jq -c 'map(.name) | sort' "$closed_list"
 
 git init -q --bare "$sandbox/bare.git"
 mkdir "$sandbox/broken"

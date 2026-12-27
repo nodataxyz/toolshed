@@ -4,9 +4,10 @@
 #
 #   wrapup.sh inventory              List the Claude sessions, and the tmux sessions
 #                                    without Claude.
-#   wrapup.sh close <pid> <session-id> [<resume-note>]
+#   wrapup.sh close <pid> <session-id> [<resume-note> | --finished]
 #                                    Type /exit into that session's pane, once it is idle,
-#                                    and add it to the list resume reads.
+#                                    and add it to the list resume reads; --finished: its
+#                                    work is done, keep it off that list.
 #   wrapup.sh close-tmux             Close the tmux sessions left at a shell.
 #   wrapup.sh check <folder>...      List the work left in each folder's repository.
 #
@@ -77,7 +78,7 @@ command_close() {
   IFS=$'\t' read -r _ _ name folder <<<"$line"
   ! is_descendant $$ "$pid" || die "session $name runs this script: not closed"
   # Checked first: a session closed without its note would have nothing to resume from.
-  [[ -z $note || ( $note == /* && -f $note ) ]] || die "no resume note at '$note' (an absolute path): $name not closed"
+  [[ -z $note || $note == --finished || ( $note == /* && -f $note ) ]] || die "no resume note at '$note' (an absolute path): $name not closed"
   read_closed_sessions >/dev/null || die "$CLOSED_SESSIONS_FILE is not a readable list: $name not closed"
   IFS=$'\t' read -r place detail < <(session_place "$pid")
   if [[ $place != %* ]]; then
@@ -91,8 +92,13 @@ command_close() {
     { printf 'open\t%s\t%s\n' "$name" "$reason"; return; }
   # Before it ends: it may take longer than the wait below. Resume does not start one that
   # still runs.
-  add_closed_session "$folder" "$tmux_name" "$note" ||
-    die "/exit sent to $name, but it is not in $CLOSED_SESSIONS_FILE: folder $folder, resume note ${note:-none}"
+  if [[ $note == --finished ]]; then
+    # An earlier close that timed out may have listed it, without a note; an entry with one
+    # is other work.
+    remove_closed_session "$folder" "$tmux_name" ''
+  else
+    add_closed_session "$folder" "$tmux_name" "$note"
+  fi || die "/exit sent to $name, but $CLOSED_SESSIONS_FILE is not updated: tmux session $tmux_name, folder $folder, ${note:-no resume note}"
   deadline=$((SECONDS + EXIT_TIMEOUT_SECONDS))
   while [[ -d /proc/$pid ]]; do
     if ((SECONDS >= deadline)); then
@@ -102,6 +108,7 @@ command_close() {
     fi
     sleep "$POLL_SECONDS"
   done
+  note=${note#--} # --finished is printed as finished
   printf 'closed\t%s\t%s\n' "$name" "${note:-no resume note}"
 }
 
@@ -155,7 +162,7 @@ command_check() {
   done
 }
 
-readonly usage="usage: wrapup.sh inventory | close <pid> <session-id> [<resume-note>] | close-tmux | check <folder>..."
+readonly usage="usage: wrapup.sh inventory | close <pid> <session-id> [<resume-note> | --finished] | close-tmux | check <folder>..."
 command -v jq >/dev/null || die "jq is not installed: it reads Claude's sessions"
 command -v tmux >/dev/null || die "tmux is not installed"
 case "${1:-}" in
