@@ -68,7 +68,7 @@ usage() { echo "usage: opencode.sh models <dir> [<word>...] | default <dir> | as
 
 # opencode's installer puts it in ~/.opencode/bin, which non-login shells may not have.
 PATH=$PATH:$HOME/.opencode/bin
-for tool in opencode jq sqlite3; do
+for tool in opencode jq curl; do
   command -v "$tool" >/dev/null || { echo "$tool is not installed (see toolshed's README)" >&2; exit 2; }
 done
 
@@ -95,31 +95,30 @@ print_default_model() {
 export OPENCODE_DISABLE_PROJECT_CONFIG=1
 
 # Print {input, output, context} for a model: its highest price, in USD per million
-# tokens, and its context size. `opencode models` prints no prices and a private
-# server answers before it has loaded them, so this reads the models.dev catalog
-# opencode keeps in its database, read-only. The
-# highest price is the largest of the base price, the context tiers, cache writes and
+# tokens, and its context size. `opencode models` prints no prices, so this downloads
+# the catalog opencode takes them from (about 1 MB). Not the copy in opencode's
+# database: its key and format change between releases, and it leaves out some
+# surcharges. The highest price is the largest of the base price, the context tiers, cache writes and
 # reasoning, times the largest multiplier above 1 (time of day, region), leaving out
-# tiers and multipliers that apply only to an option this script never sets
-# (service_tier, batch). A model missing from the catalog, or a catalog in another
-# format, prints nothing and fails. Price overrides in the user's opencode config are
-# not read: the bound would then use models.dev's prices.
-readonly CATALOG_KEY=models-dev:v4:catalog
+# tiers and multipliers that need an option this script never sets (service_tier,
+# batch), alone or with other conditions. A model missing from the catalog, a failed download, or a
+# catalog in another format, prints no price and fails. Price overrides in the user's
+# opencode config, or another catalog set in OPENCODE_MODELS_URL or
+# OPENCODE_MODELS_PATH, are not read: the bound would then use this catalog's prices.
+readonly CATALOG_URL='https://models.opencode.ai/experimental/v2.0/api.json?type=chat'
 readonly PRICING_FILTER='
-  def is_opt_in: .when | type == "object" and (keys - ["service_tier", "batch"] | length == 0);
+  def is_opt_in: .when | type == "object" and (has("service_tier") or has("batch"));
   def highest_price: [., (.overrides[]? | select(is_opt_in | not))
     | .price, .reasoning, (.cache | ..) | numbers] | max;
-  .body | fromjson | .[$provider].models[$id]
+  .[$provider].models[$id]
   | ([.cost.multipliers[]? | select(is_opt_in | not) | .factor | .. | numbers] + [1] | max) as $factor
   | {input: (.cost.text.input | highest_price), output: (.cost.text.output | highest_price),
      context: .limit.context}
   | select(.input and .output and .context)
   | .input *= $factor | .output *= $factor'
 model_pricing() {
-  local model=$1 database
-  database=$(opencode debug paths | awk '$1 == "db" { sub(/^db +/, ""); print }')
-  [[ -f $database ]] || return 1
-  sqlite3 -readonly "$database" "SELECT value FROM kv WHERE key = '$CATALOG_KEY'" \
+  local model=$1
+  curl -fsS --compressed --max-time 60 "$CATALOG_URL" \
     | jq -ce --arg provider "${model%%/*}" --arg id "${model#*/}" "$PRICING_FILTER"
 }
 
@@ -146,7 +145,7 @@ run_jq() {
 check_policy() {
   local model=$1 session=$2 prompt_chars=$3 approvals=$4 resent=$SYSTEM_PROMPT_TOKENS session_costs first_steps
   pricing=$(model_pricing "$model") \
-    || fail "no price for $model in opencode's models catalog (key $CATALOG_KEY), so its cost cannot be bounded"
+    || fail "no price for $model from opencode's models catalog ($CATALOG_URL), so its cost cannot be bounded"
   limit=$((approvals > 0 ? approvals * APPROVAL_MAX_USD : AUTO_MAX_USD))
   if [[ -n $session ]]; then
     # A follow-up resends the session's largest context and spends from its total. A
