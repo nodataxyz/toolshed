@@ -56,8 +56,8 @@ claude plugin install relay@toolshed   # repeat per plugin
 `~/.local/state/toolshed/closed-sessions.json`, which `resume` reads, and takes its closing report from mneme's `debrief` when
 installed.
 
-`opencode` needs [opencode](https://opencode.ai), `jq` and `sqlite3`; provider keys come from opencode
-(`opencode auth login`). It reads model prices from the models catalog opencode keeps, and runs opencode only with `--standalone`, never its background service.
+`opencode` needs [opencode](https://opencode.ai), `jq` and `curl`; provider keys come from opencode
+(`opencode auth login`). It downloads model prices from the catalog opencode uses (`models.opencode.ai`), and runs opencode only with `--standalone`, never its background service.
 
 Skills answer to their bare name (`/go`) unless another skill uses it; then use `/<plugin>:<skill>`,
 e.g. `/modes:go`.
