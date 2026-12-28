@@ -36,20 +36,34 @@ check() {
 }
 
 # A provider the policy does not auto-approve: the script stops after pricing it.
-readonly priced=anthropic/claude-opus-5
-# Check that $priced is refused when the download prints <catalog> and exits <code>.
-check_refused() {
-  local description=$1 catalog=$2 curl_code=$3
-  check "$description" 1 'no price for' "$priced" \
+# shellcheck source=SCRIPTDIR/../scripts/config.sh
+source "$(dirname "$script")/../../../scripts/config.sh"
+load_settings OPENCODE_AUTO_PROVIDER
+priced=anthropic/claude-opus-5
+[[ ${SETTINGS[OPENCODE_AUTO_PROVIDER]} != anthropic ]] || priced=google/gemini-4-neon
+readonly priced provider=${priced%%/*} id=${priced#*/}
+
+# Print a catalog holding only $priced, with <cost> as its cost.
+catalog_with() { printf '{"%s":{"models":{"%s":{"cost":%s,"limit":{"context":1000}}}}}' "$provider" "$id" "$1"; }
+readonly plain_cost='{"text":{"input":{"price":1},"output":{"price":10}}}'
+readonly tiered_cost='{"text":{"input":{"price":1},"output":{"price":10}},"multipliers":[
+  {"when":{"service_tier":{"equals":"ultrafast"},"date":{"gte":"2027-03-01"}},"factor":{"text":6}},
+  {"when":{"not":{"region":{"equals":"global"}}},"factor":{"text":2}}]}'
+# As check, for $priced, when the download prints <catalog> and exits <curl-code>.
+check_download() {
+  local description=$1 expected_code=$2 expected_pattern=$3 catalog=$4 curl_code=$5
+  check "$description" "$expected_code" "$expected_pattern" "$priced" \
     "PATH=$sandbox/faulty:$sandbox/live:$PATH" "CATALOG=$catalog" "CURL_CODE=$curl_code"
 }
 
 check "a listed model is priced" 3 'could cost up to [0-9.]*[1-9]' "$priced"
-check "a model not in the catalog is refused" 1 'no price for' anthropic/no-such-model
-check_refused "a failed download is refused" '' 22
-check_refused "a catalog in another format is refused" '[{"info":{"id":"anthropic"}}]' 0
-check_refused "a model without a price is refused" \
-  '{"anthropic":{"models":{"claude-opus-5":{"limit":{"context":1000}}}}}' 0
+check "a model not in the catalog is refused" 1 'no price for' "$provider/no-such-model"
+check_download "a failed download is refused" 1 'no price for' "$(catalog_with "$plain_cost")" 22
+check_download "a catalog in another format is refused" 1 'no price for' '[{"info":{"id":"anthropic"}}]' 0
+check_download "a model without a price is refused" 1 'no price for' "$(catalog_with '{}')" 0
+# 2 steps * (4002 input tokens * 1 + 32768 output tokens * 10) / 1e6, times the region's 2.
+check_download "a region surcharge counts, a dated service tier does not" 3 'cost up to 1\.32' \
+  "$(catalog_with "$tiered_cost")" 0
 
 ((failures == 0)) || { echo "$failures check(s) failed" >&2; exit 1; }
 echo "all checks passed"

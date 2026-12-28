@@ -100,13 +100,14 @@ export OPENCODE_DISABLE_PROJECT_CONFIG=1
 # database: its key and format change between releases, and it leaves out some
 # surcharges. The highest price is the largest of the base price, the context tiers, cache writes and
 # reasoning, times the largest multiplier above 1 (time of day, region), leaving out
-# tiers and multipliers that apply only to an option this script never sets
-# (service_tier, batch). A model missing from the catalog, a failed download, or a
+# tiers and multipliers that need an option this script never sets (service_tier,
+# batch), alone or with other conditions. A model missing from the catalog, a failed download, or a
 # catalog in another format, prints no price and fails. Price overrides in the user's
-# opencode config are not read: the bound would then use the catalog's prices.
+# opencode config, or another catalog set in OPENCODE_MODELS_URL or
+# OPENCODE_MODELS_PATH, are not read: the bound would then use this catalog's prices.
 readonly CATALOG_URL='https://models.opencode.ai/experimental/v2.0/api.json?type=chat'
 readonly PRICING_FILTER='
-  def is_opt_in: .when | type == "object" and (keys - ["service_tier", "batch"] | length == 0);
+  def is_opt_in: .when | type == "object" and (has("service_tier") or has("batch"));
   def highest_price: [., (.overrides[]? | select(is_opt_in | not))
     | .price, .reasoning, (.cache | ..) | numbers] | max;
   .[$provider].models[$id]
